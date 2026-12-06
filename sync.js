@@ -44,10 +44,16 @@ ssnap()}catch(e){}
 busy=false;if(again){again=false;push()}}
 function subscribe(){if(subs)sb.removeChannel(subs);subs=sb.channel('items-'+hh).on('postgres_changes',{event:'*',schema:'public',table:'items',filter:'household=eq.'+hh},p=>{if(p.new&&p.new.id){ap(p.new);ssnap();render()}}).subscribe()}
 async function start(){S.me=mem.slot;S.sy=1;window.meLabel=()=>'👤 '+(WHO[S.me]||'Eu');E('#me').onclick=account;await pull();ready=true;await push();subscribe();render()}
-async function account(){const r=await sb.from('households').select('code').maybeSingle();modal(`<h3>👤 ${esc(WHO[S.me])}</h3><p class="mu">${esc(email)}</p><p>Código da casa: <b>${r.data?esc(r.data.code):'—'}</b></p><p class="mu">Passe este código para sua esposa criar a conta dela e escolher "Entrar com código".</p><button class="b g" onclick="SYNC.sync()">⟳ Sincronizar agora</button><button class="b d" onclick="SYNC.out()">Sair (apaga os dados deste aparelho)</button>`)}
+async function account(){const r=await sb.from('households').select('code').maybeSingle();modal(`<h3>👤 ${esc(WHO[S.me])}</h3><p class="mu">${esc(email)}</p><p>Código da casa: <b>${r.data?esc(r.data.code):'—'}</b></p><p class="mu">Passe este código para sua esposa criar a conta dela e escolher "Entrar com código".</p><button class="b g" onclick="SYNC.sync()">⟳ Sincronizar agora</button><button class="b g" onclick="SYNC.claude()">🤖 Conectar ao Claude</button><button class="b d" onclick="SYNC.out()">Sair (apaga os dados deste aparelho)</button>`)}
 window.onSave=()=>{if(!ready)return;clearTimeout(tm);tm=setTimeout(push,900)};
 addEventListener('online',()=>{if(ready)push().then(pull)});
 document.addEventListener('visibilitychange',()=>{if(!document.hidden&&ready)push().then(pull)});
-window.SYNC={si,su,cr,jn,out,sync:async()=>{await push();await pull();toast('Sincronizado')}};
+async function claude(){modal(`<h3>🤖 Conectar ao Claude</h3><p class="mu">Gera um link pessoal para o Claude criar, listar e concluir tarefas em seu nome. Gerar de novo invalida o link anterior.</p><button class="b" onclick="SYNC.tok()">Gerar link</button><button class="b d" onclick="SYNC.rvk()">Desconectar (apagar link)</button><p class="mu" id="ct"></p>`)}
+async function tok(){const r=await sb.rpc('create_api_token');const e=E('#ct');if(r.error){e.textContent=r.error.message;return}
+const u=cfg.url.replace(/\/$/,'')+'/functions/v1/tarefas-mcp?token='+r.data;
+e.innerHTML='<b>Seu link (guarde, não aparece de novo):</b><br><textarea readonly style="width:100%;height:90px;font-size:12px" onclick="this.select()">'+esc(u)+'</textarea><br>No Claude: Configurações › Conectores › Adicionar conector personalizado › cole o link.';
+try{await navigator.clipboard.writeText(u);toast('Link copiado')}catch(x){}}
+async function rvk(){const r=await sb.rpc('revoke_api_token');toast(r.error?r.error.message:'Claude desconectado')}
+window.SYNC={si,su,cr,jn,out,claude,tok,rvk,sync:async()=>{await push();await pull();toast('Sincronizado')}};
 boot().catch(()=>{});
 })();
