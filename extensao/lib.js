@@ -97,6 +97,16 @@ function quick(text, st) {
   return { t: t[0].toUpperCase() + t.slice(1), nt, due: st === 'ideia' ? '' : due, st };
 }
 
+// Mesmo link do app: abre o Google Agenda (conta pessoal) já preenchido com a tarefa.
+function calLink(t) {
+  const a = t.due.replace(/-/g, '');
+  let d;
+  if (t.tm) { const h = +t.tm.slice(0, 2); d = a + 'T' + t.tm.replace(':', '') + '00/' + a + 'T' + String(Math.min(h + 1, 23)).padStart(2, '0') + t.tm.slice(3) + '00' }
+  else d = a + '/' + ad(t.due, 1).replace(/-/g, '');
+  return 'https://calendar.google.com/calendar/render?action=TEMPLATE&authuser=' + encodeURIComponent(CFG.accounts.pessoal.email) +
+    '&text=' + encodeURIComponent(t.t) + '&dates=' + d + '&details=' + encodeURIComponent(t.next || t.nt || '');
+}
+
 /* ---------- Google ---------- */
 const redirectUri = () => chrome.identity.getRedirectURL();
 async function gToken(acct, interactive) {

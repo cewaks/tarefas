@@ -48,7 +48,7 @@ function row(it) {
     return `<div class="row ev" style="--c:${it.cal.color}"><div class="tm">${it.tm || 'dia'}</div><div class="bx"><a href="${esc(it.meet || it.link)}" target="_blank">${body}</a></div></div>`;
   }
   const t = it.ref, sub = [it.late ? 'Atrasada ' + fm(it.due) : '', t.st === 'aguardando' ? '⏳ ' + (t.wn || 'aguardando') : '', (t.subs || []).length ? (t.subs.filter(s => s.d).length + '/' + t.subs.length) : ''].filter(Boolean).join(' · ');
-  return `<div class="row tk${it.late ? ' late' : ''}"><button class="ck" data-done="${t.id}" title="Concluir"></button><div class="tm">${it.tm || ''}</div><div class="bx" data-edit="${t.id}" title="Editar"><div class="t" dir="auto">${esc(t.t)}</div>${sub ? `<div class="s">${esc(sub)}</div>` : ''}</div></div>`;
+  return `<div class="row tk${it.late ? ' late' : ''}"><button class="ck" data-done="${t.id}" title="Concluir"></button><div class="tm">${it.tm || ''}</div><div class="bx" data-edit="${t.id}" title="Editar"><div class="t" dir="auto">${esc(t.t)}</div>${sub ? `<div class="s">${esc(sub)}</div>` : ''}</div>${t.due ? `<a class="sm cal" href="${esc(calLink(t))}" target="_blank" title="Adicionar ao Google Agenda (pessoal)">🗓</a>` : ''}</div>`;
 }
 
 async function refresh() {
@@ -105,6 +105,7 @@ function openEditor(id) {
   ${t.st === 'aguardando' || t.wn ? `<label>Aguardando quem?<input id="ew" value="${esc(t.wn || '')}"></label>` : ''}
   <label>Subtarefas (uma por linha)<textarea id="eb" dir="auto">${esc((t.subs || []).map(x => x.t).join('\n'))}</textarea></label>
   <label>Anotações<textarea id="en" dir="auto" rows="5">${esc(t.nt || '')}</textarea></label>
+  ${t.due ? `<a class="b g" style="text-align:center" href="${esc(calLink(t))}" target="_blank">🗓 Adicionar ao Google Agenda (pessoal)</a>` : ''}
   <div class="r2"><button class="b" id="esv">Salvar</button><button class="b g" id="ecl">Cancelar</button></div></div>`;
   document.body.appendChild(div);
   div.querySelectorAll('[data-q]').forEach(b => b.onclick = () => { const q = b.dataset.q, x = td(); $('#ed').value = q === 'sun' ? ad(x, (7 - new Date().getDay()) % 7 || 7) : ad(x, +q) });
