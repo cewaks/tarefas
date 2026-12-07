@@ -62,7 +62,7 @@ async function refresh() {
   for (const [a, tok] of [['pessoal', tp], ['trabalho', tw]]) {
     if (!tok) { DATA.mail[a] = null; DATA.mailErr[a] = 'Conta não conectada (⚙️ Configurar).'; continue }
     try { DATA.mail[a] = await loadMail(a, tok); DATA.mailErr[a] = '' }
-    catch (e) { DATA.mail[a] = null; DATA.mailErr[a] = e.status === 403 ? 'Sem permissão (a empresa pode bloquear).' : 'Erro ao ler e-mails.' }
+    catch (e) { DATA.mail[a] = null; DATA.mailErr[a] = e.status === 403 ? 'Sem permissão para o Gmail. Em ⚙️, clique em Reconectar e marque a caixa do Gmail.' : 'Erro ao ler e-mails (' + (e.status || e.message) + ').' }
   }
   render();
   store.set('cache', { TASKS, DATA, at: Date.now() });

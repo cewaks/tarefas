@@ -111,7 +111,8 @@ async function gToken(acct, interactive) {
     const back = await chrome.identity.launchWebAuthFlow(interactive ? { url: u.toString(), interactive: true } : { url: u.toString(), interactive: false, abortOnLoadForNonInteractive: false, timeoutMsForNonInteractive: 8000 });
     const p = new URLSearchParams(new URL(back).hash.slice(1));
     if (!p.get('access_token')) throw new Error(p.get('error') || 'sem token');
-    g[acct] = { token: p.get('access_token'), exp: Date.now() + (+p.get('expires_in') - 60) * 1000, ok: true };
+    const sc = p.get('scope') || '';
+    g[acct] = { token: p.get('access_token'), exp: Date.now() + (+p.get('expires_in') - 60) * 1000, ok: true, cal: sc.includes('calendar'), mail: sc.includes('gmail') };
     await store.set('g', g);
     return g[acct].token;
   } catch (e) {
@@ -127,7 +128,7 @@ async function gGet(url, token) {
 async function loadEvents(tokP, tokW, from, to) {
   const out = [], errs = [];
   for (const c of CFG.calendars) {
-    const tries = c.work ? [tokP, tokW] : [tokP];
+    const tries = c.work ? [tokW, tokP] : [tokP]; // trabalho: primeiro pela conta do trabalho (a pessoal só vê "ocupado")
     let done = false;
     for (const tok of tries) {
       if (!tok || done) continue;
@@ -156,7 +157,7 @@ async function loadEvents(tokP, tokW, from, to) {
   return { events: out, errs };
 }
 async function loadMail(acct, token) {
-  const q = encodeURIComponent('is:unread in:inbox category:primary');
+  const q = encodeURIComponent('is:unread in:inbox -category:promotions -category:social -category:updates -category:forums');
   const j = await gGet('https://gmail.googleapis.com/gmail/v1/users/me/messages?maxResults=10&q=' + q, token);
   const ms = j.messages || [];
   const full = await Promise.all(ms.map(m => gGet('https://gmail.googleapis.com/gmail/v1/users/me/messages/' + m.id + '?format=metadata&metadataHeaders=Subject&metadataHeaders=From', token)));

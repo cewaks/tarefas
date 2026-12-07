@@ -19,6 +19,7 @@ h4.hoje{font-size:14px;color:var(--tx);text-transform:none;letter-spacing:0}
 .row .t{word-wrap:break-word}
 .row .s{font-size:11.5px;color:var(--mu);white-space:nowrap;overflow:hidden;text-overflow:ellipsis}
 .ev{border-left:4px solid var(--c)}
+.tk{border-left:4px solid #e67e22}
 .tk.late .tm{color:var(--r);font-weight:600}
 .ck{width:20px;height:20px;border-radius:50%;border:2px solid var(--mu);background:none;padding:0;flex:none;margin-top:1px}
 .ck:hover{border-color:var(--ac);background:var(--ac)}
