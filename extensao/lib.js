@@ -157,7 +157,7 @@ async function loadEvents(tokP, tokW, from, to) {
   return { events: out, errs };
 }
 async function loadMail(acct, token) {
-  const q = encodeURIComponent('is:unread in:inbox -category:promotions -category:social -category:updates -category:forums');
+  const q = encodeURIComponent('is:unread in:inbox -category:promotions -category:social');
   const j = await gGet('https://gmail.googleapis.com/gmail/v1/users/me/messages?maxResults=10&q=' + q, token);
   const ms = j.messages || [];
   const full = await Promise.all(ms.map(m => gGet('https://gmail.googleapis.com/gmail/v1/users/me/messages/' + m.id + '?format=metadata&metadataHeaders=Subject&metadataHeaders=From', token)));
