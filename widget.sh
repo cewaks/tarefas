@@ -431,12 +431,6 @@ public class WidgetService extends RemoteViewsService {
         Row r = new Row(); r.kind = PERM; r.first = true; r.day = "|"; r.title = "Toque para mostrar a agenda"; r.sub = "Abra o app e permita ler o calendário"; r.color = Color.parseColor("#80868b");
         out.add(0, r);
       }
-      // Diagnóstico temporário (no fim da lista)
-      StringBuilder sb = new StringBuilder();
-      for (Long cid : calName.keySet()) sb.append(calName.get(cid)).append("=").append(calCount.get(cid)).append("; ");
-      Row dg = new Row(); dg.kind = EMPTY; dg.first = true; dg.day = "|"; dg.title = "🔧 " + (perm ? "perm ok" : "sem perm") + diagErr;
-      dg.sub = sb.toString(); dg.color = Color.parseColor("#e8eaed");
-      out.add(dg);
       rows = out;
     }
 
@@ -461,12 +455,17 @@ public class WidgetService extends RemoteViewsService {
         v.setInt(R.id.wdnum, "setBackgroundResource", 0);
         v.setViewPadding(R.id.wroot, 0, 0, 0, 0);
       }
-      v.setInt(R.id.wpbg, "setColorFilter", r.color);
+      // Cores claras (ex.: amarelo): cor mais forte e texto preto
+      int col = r.color;
+      double lum = (0.299 * Color.red(col) + 0.587 * Color.green(col) + 0.114 * Color.blue(col)) / 255.0;
+      boolean light = r.kind != EMPTY && lum > 0.62;
+      if (light) col = Color.rgb((int) (Color.red(col) * 0.9), (int) (Color.green(col) * 0.84), (int) (Color.blue(col) * 0.6));
+      v.setInt(R.id.wpbg, "setColorFilter", col);
       v.setTextViewText(R.id.wt, r.title);
-      v.setTextColor(R.id.wt, r.kind == EMPTY ? Color.parseColor("#5f6368") : Color.WHITE);
+      v.setTextColor(R.id.wt, r.kind == EMPTY ? Color.parseColor("#5f6368") : light ? Color.parseColor("#1f1f1f") : Color.WHITE);
+      v.setTextColor(R.id.wdone, light ? Color.parseColor("#1f1f1f") : Color.WHITE);
       v.setTextViewText(R.id.ws, r.sub);
-      v.setTextColor(R.id.ws, r.kind == EMPTY ? Color.parseColor("#5f6368") : Color.parseColor("#e6ffffff"));
-      v.setInt(R.id.ws, "setMaxLines", r.kind == EMPTY ? 12 : 1);
+      v.setTextColor(R.id.ws, r.kind == EMPTY ? Color.parseColor("#5f6368") : light ? Color.parseColor("#3c3c3c") : Color.parseColor("#e6ffffff"));
       v.setViewVisibility(R.id.ws, r.sub.isEmpty() ? View.GONE : View.VISIBLE);
       Intent open = new Intent();
       if (r.kind == TASK) open.putExtra("task_id", r.id);
