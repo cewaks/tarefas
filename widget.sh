@@ -8,7 +8,10 @@ mkdir -p $J $R/layout $R/xml $R/drawable $R/values
 cat > $J/MainActivity.java <<'EOF'
 package com.tarefas.casa;
 
+import android.Manifest;
 import android.content.Intent;
+import android.content.pm.PackageManager;
+import android.os.Build;
 import android.os.Bundle;
 import com.getcapacitor.BridgeActivity;
 
@@ -18,6 +21,21 @@ public class MainActivity extends BridgeActivity {
     registerPlugin(WidgetBridgePlugin.class);
     super.onCreate(savedInstanceState);
     handle(getIntent());
+    if (Build.VERSION.SDK_INT >= 23 && checkSelfPermission(Manifest.permission.READ_CALENDAR) != PackageManager.PERMISSION_GRANTED) {
+      requestPermissions(new String[]{Manifest.permission.READ_CALENDAR}, 77);
+    }
+  }
+
+  @Override
+  public void onRequestPermissionsResult(int requestCode, String[] permissions, int[] grantResults) {
+    super.onRequestPermissionsResult(requestCode, permissions, grantResults);
+    if (requestCode == 77) WidgetBridgePlugin.refresh(this);
+  }
+
+  @Override
+  public void onResume() {
+    super.onResume();
+    WidgetBridgePlugin.refresh(this);
   }
 
   @Override
@@ -77,6 +95,15 @@ public class WidgetBridgePlugin extends Plugin {
         }
       }
       o.put("items", n);
+      JSONArray tk = o.optJSONArray("tasks");
+      JSONArray n2 = new JSONArray();
+      if (tk != null) {
+        for (int k = 0; k < tk.length(); k++) {
+          JSONObject it = tk.getJSONObject(k);
+          if (!id.equals(it.optString("id"))) n2.put(it);
+        }
+      }
+      o.put("tasks", n2);
       JSONArray d = new JSONArray(sp.getString("dones", "[]"));
       d.put(id);
       sp.edit().putString("data", o.toString()).putString("dones", d.toString()).apply();
@@ -142,8 +169,17 @@ public class WidgetClickActivity extends Activity {
     super.onCreate(savedInstanceState);
     Intent i = getIntent();
     String done = i.getStringExtra("done_id");
+    long ev = i.getLongExtra("ev_id", -1);
     if (done != null && !done.isEmpty()) {
       WidgetBridgePlugin.markDone(this, done);
+    } else if (ev >= 0) {
+      try {
+        Intent c = new Intent(Intent.ACTION_VIEW, android.content.ContentUris.withAppendedId(android.provider.CalendarContract.Events.CONTENT_URI, ev));
+        c.putExtra(android.provider.CalendarContract.EXTRA_EVENT_BEGIN_TIME, i.getLongExtra("begin", 0));
+        c.putExtra(android.provider.CalendarContract.EXTRA_EVENT_END_TIME, i.getLongExtra("end", 0));
+        c.setFlags(Intent.FLAG_ACTIVITY_NEW_TASK);
+        startActivity(c);
+      } catch (Exception e) {}
     } else {
       Intent m = new Intent(this, MainActivity.class);
       m.setFlags(Intent.FLAG_ACTIVITY_NEW_TASK | Intent.FLAG_ACTIVITY_CLEAR_TOP);
@@ -185,14 +221,8 @@ public class TarefasWidget extends AppWidgetProvider {
     v.setRemoteAdapter(R.id.wlist, svc);
     v.setEmptyView(R.id.wlist, R.id.wempty);
 
-    String head = "Tarefas";
-    try {
-      JSONObject o = new JSONObject(c.getSharedPreferences("tarefas_widget", 0).getString("data", "{}"));
-      head = o.optString("head", "Tarefas");
-      String day = o.optString("day", "");
-      String today = new SimpleDateFormat("yyyy-MM-dd", Locale.US).format(new Date());
-      if (!day.isEmpty() && !day.equals(today)) head = "Tarefas · abra o app para atualizar";
-    } catch (Exception e) {}
+    String head = new SimpleDateFormat("EEEE, d 'de' MMMM", new Locale("pt", "BR")).format(new Date());
+    head = head.substring(0, 1).toUpperCase() + head.substring(1);
     v.setTextViewText(R.id.whead, head);
 
     Intent open = new Intent(c, MainActivity.class);
@@ -218,13 +248,26 @@ EOF
 cat > $J/WidgetService.java <<'EOF'
 package com.tarefas.casa;
 
+import android.Manifest;
+import android.content.ContentUris;
 import android.content.Context;
 import android.content.Intent;
+import android.content.pm.PackageManager;
+import android.database.Cursor;
 import android.graphics.Color;
-import android.util.TypedValue;
+import android.net.Uri;
+import android.os.Build;
+import android.provider.CalendarContract;
 import android.view.View;
 import android.widget.RemoteViews;
 import android.widget.RemoteViewsService;
+import java.text.SimpleDateFormat;
+import java.util.ArrayList;
+import java.util.Calendar;
+import java.util.Collections;
+import java.util.List;
+import java.util.Locale;
+import java.util.TimeZone;
 import org.json.JSONArray;
 import org.json.JSONObject;
 
@@ -234,63 +277,176 @@ public class WidgetService extends RemoteViewsService {
     return new Factory(getApplicationContext());
   }
 
+  static final int DAYS = 14;
+  static final int TASK = 0, EVENT = 1, EMPTY = 2, PERM = 3;
+  static final int RED = Color.parseColor("#d63a3a"), ROT = Color.parseColor("#5b7fa6");
+
+  static class Row {
+    int kind, color, sort;
+    boolean first, today;
+    String day = "", title = "", sub = "", id = "";
+    long evId = -1, begin, end;
+  }
+
   static class Factory implements RemoteViewsService.RemoteViewsFactory {
     private final Context c;
-    private JSONArray items = new JSONArray();
+    private List<Row> rows = new ArrayList<>();
+    private final Locale br = new Locale("pt", "BR");
 
     Factory(Context c) { this.c = c; }
 
     @Override public void onCreate() {}
     @Override public void onDestroy() {}
 
+    String ymd(Calendar k) { return new SimpleDateFormat("yyyy-MM-dd", Locale.US).format(k.getTime()); }
+    String hm(long ms) { return new SimpleDateFormat("HH:mm", Locale.US).format(new java.util.Date(ms)); }
+
     @Override
     public void onDataSetChanged() {
+      List<Row> out = new ArrayList<>();
+      Calendar k = Calendar.getInstance();
+      k.set(Calendar.HOUR_OF_DAY, 0); k.set(Calendar.MINUTE, 0); k.set(Calendar.SECOND, 0); k.set(Calendar.MILLISECOND, 0);
+      long t0 = k.getTimeInMillis();
+      String today = ymd(k);
+      List<List<Row>> days = new ArrayList<>();
+      List<String> keys = new ArrayList<>();
+      Calendar kk = (Calendar) k.clone();
+      for (int i = 0; i < DAYS; i++) { days.add(new ArrayList<Row>()); keys.add(ymd(kk)); kk.add(Calendar.DAY_OF_MONTH, 1); }
+      long t1 = kk.getTimeInMillis();
+
+      // Tarefas (vêm do app)
       try {
         JSONObject o = new JSONObject(c.getSharedPreferences("tarefas_widget", 0).getString("data", "{}"));
-        JSONArray a = o.optJSONArray("items");
-        items = a == null ? new JSONArray() : a;
-      } catch (Exception e) {
-        items = new JSONArray();
+        JSONArray a = o.optJSONArray("tasks");
+        if (a != null) for (int i = 0; i < a.length(); i++) {
+          JSONObject t = a.getJSONObject(i);
+          String due = t.optString("due");
+          int idx = due.compareTo(today) < 0 ? 0 : keys.indexOf(due);
+          if (idx < 0) continue;
+          Row r = new Row();
+          r.kind = TASK; r.id = t.optString("id"); r.title = t.optString("t");
+          String tm = t.optString("tm");
+          r.sub = (tm.isEmpty() ? "" : tm) + (t.optString("s").isEmpty() ? "" : (tm.isEmpty() ? "" : " · ") + t.optString("s"));
+          r.color = t.optInt("rot", 0) == 1 ? ROT : RED;
+          r.sort = tm.isEmpty() ? 1 : 2 + Integer.parseInt(tm.substring(0, 2)) * 60 + Integer.parseInt(tm.substring(3, 5));
+          days.get(idx).add(r);
+        }
+      } catch (Exception e) {}
+
+      // Eventos de todos os calendários visíveis do celular
+      boolean perm = Build.VERSION.SDK_INT < 23 || c.checkSelfPermission(Manifest.permission.READ_CALENDAR) == PackageManager.PERMISSION_GRANTED;
+      if (perm) {
+        Cursor cur = null;
+        try {
+          Uri.Builder b = CalendarContract.Instances.CONTENT_URI.buildUpon();
+          ContentUris.appendId(b, t0 - 86400000L);
+          ContentUris.appendId(b, t1 + 86400000L);
+          String[] proj = {CalendarContract.Instances.EVENT_ID, CalendarContract.Instances.TITLE, CalendarContract.Instances.BEGIN,
+              CalendarContract.Instances.END, CalendarContract.Instances.ALL_DAY, CalendarContract.Instances.DISPLAY_COLOR,
+              CalendarContract.Instances.SELF_ATTENDEE_STATUS, CalendarContract.Instances.STATUS};
+          cur = c.getContentResolver().query(b.build(), proj, CalendarContract.Instances.VISIBLE + "=1", null, CalendarContract.Instances.BEGIN + " ASC");
+          SimpleDateFormat utc = new SimpleDateFormat("yyyy-MM-dd", Locale.US);
+          utc.setTimeZone(TimeZone.getTimeZone("UTC"));
+          SimpleDateFormat loc = new SimpleDateFormat("yyyy-MM-dd", Locale.US);
+          while (cur != null && cur.moveToNext()) {
+            if (cur.getInt(6) == CalendarContract.Attendees.ATTENDEE_STATUS_DECLINED) continue;
+            if (cur.getInt(7) == CalendarContract.Events.STATUS_CANCELED) continue;
+            long be = cur.getLong(2), en = cur.getLong(3);
+            boolean all = cur.getInt(4) == 1;
+            String title = cur.getString(1);
+            int col = cur.getInt(5) | 0xFF000000;
+            for (int i = 0; i < DAYS; i++) {
+              String d = keys.get(i);
+              boolean on;
+              if (all) {
+                String sd = utc.format(new java.util.Date(be)), ed = utc.format(new java.util.Date(en - 1));
+                on = d.compareTo(sd) >= 0 && d.compareTo(ed) <= 0;
+              } else {
+                Calendar ds = (Calendar) k.clone(); ds.add(Calendar.DAY_OF_MONTH, i);
+                long s0 = ds.getTimeInMillis(); ds.add(Calendar.DAY_OF_MONTH, 1); long s1 = ds.getTimeInMillis();
+                on = be < s1 && en > s0 || (be == en && be >= s0 && be < s1);
+              }
+              if (!on) continue;
+              Row r = new Row();
+              r.kind = EVENT; r.evId = cur.getLong(0); r.begin = be; r.end = en; r.color = col;
+              r.title = title == null || title.isEmpty() ? "(sem título)" : title;
+              if (all) { r.sub = ""; r.sort = 0; }
+              else {
+                boolean startsToday = loc.format(new java.util.Date(be)).equals(d);
+                boolean endsToday = loc.format(new java.util.Date(en)).equals(d);
+                r.sub = startsToday ? hm(be) + " – " + hm(en) : (endsToday ? "até " + hm(en) : "o dia todo");
+                Calendar bc = Calendar.getInstance(); bc.setTimeInMillis(be);
+                r.sort = startsToday ? 2 + bc.get(Calendar.HOUR_OF_DAY) * 60 + bc.get(Calendar.MINUTE) : 1;
+              }
+              days.get(i).add(r);
+            }
+          }
+        } catch (Exception e) {
+        } finally { if (cur != null) cur.close(); }
       }
+
+      SimpleDateFormat dow = new SimpleDateFormat("EEE", br);
+      for (int i = 0; i < DAYS; i++) {
+        List<Row> L = days.get(i);
+        Collections.sort(L, (p, q) -> Integer.compare(p.sort, q.sort) != 0 ? Integer.compare(p.sort, q.sort) : Integer.compare(p.kind == EVENT ? 0 : 1, q.kind == EVENT ? 0 : 1));
+        if (L.isEmpty() && i == 0) {
+          Row r = new Row(); r.kind = EMPTY; r.title = "Nada para hoje 🎉"; r.color = Color.parseColor("#e8eaed"); L.add(r);
+        }
+        if (L.isEmpty()) continue;
+        Calendar dd = (Calendar) k.clone(); dd.add(Calendar.DAY_OF_MONTH, i);
+        String w = dow.format(dd.getTime()).replace(".", "");
+        for (int j = 0; j < L.size(); j++) {
+          Row r = L.get(j);
+          r.first = j == 0; r.today = i == 0;
+          r.day = w + "|" + dd.get(Calendar.DAY_OF_MONTH);
+          out.add(r);
+        }
+      }
+      if (!perm) {
+        Row r = new Row(); r.kind = PERM; r.first = true; r.day = "|"; r.title = "Toque para mostrar a agenda"; r.sub = "Abra o app e permita ler o calendário"; r.color = Color.parseColor("#80868b");
+        out.add(0, r);
+      }
+      rows = out;
     }
 
-    @Override public int getCount() { return items.length(); }
+    @Override public int getCount() { return rows.size(); }
 
     @Override
     public RemoteViews getViewAt(int p) {
       RemoteViews v = new RemoteViews(c.getPackageName(), R.layout.widget_item);
-      try {
-        JSONObject o = items.getJSONObject(p);
-        String id = o.optString("id");
-        v.setTextViewText(R.id.wt, o.optString("t"));
-        if (o.optInt("h", 0) == 1) {
-          v.setTextColor(R.id.wt, Color.parseColor("#2f6f5e"));
-          v.setTextViewTextSize(R.id.wt, TypedValue.COMPLEX_UNIT_SP, 12);
-          v.setViewVisibility(R.id.ws, View.GONE);
-          v.setViewVisibility(R.id.wdone, View.GONE);
-          v.setInt(R.id.wbar, "setBackgroundColor", Color.TRANSPARENT);
-          v.setOnClickFillInIntent(R.id.wtxt, new Intent());
-          return v;
-        }
-        String sub = o.optString("s");
-        v.setTextColor(R.id.wt, Color.parseColor("#1d1d1b"));
-        v.setTextViewTextSize(R.id.wt, TypedValue.COMPLEX_UNIT_SP, 14);
-        v.setTextViewText(R.id.ws, sub);
-        v.setViewVisibility(R.id.ws, sub.isEmpty() ? View.GONE : View.VISIBLE);
-        int col = Color.parseColor(o.optString("c", "#2f6f5e"));
-        v.setInt(R.id.wbar, "setBackgroundColor", col);
-        Intent open = new Intent();
-        open.putExtra("task_id", id);
-        v.setOnClickFillInIntent(R.id.wtxt, open);
-        if (o.optInt("nd", 0) == 1) {
-          v.setViewVisibility(R.id.wdone, View.GONE);
-        } else {
-          v.setViewVisibility(R.id.wdone, View.VISIBLE);
-          Intent done = new Intent();
-          done.putExtra("done_id", id);
-          v.setOnClickFillInIntent(R.id.wdone, done);
-        }
-      } catch (Exception e) {}
+      if (p >= rows.size()) return v;
+      Row r = rows.get(p);
+      String[] d = r.day.split("\\|", -1);
+      if (r.first) {
+        v.setTextViewText(R.id.wdow, d.length > 0 ? d[0] : "");
+        v.setTextViewText(R.id.wdnum, d.length > 1 ? d[1] : "");
+        v.setInt(R.id.wdnum, "setBackgroundResource", r.today ? R.drawable.widget_today : 0);
+        v.setTextColor(R.id.wdnum, r.today ? Color.WHITE : Color.parseColor("#1f1f1f"));
+        v.setTextColor(R.id.wdow, r.today ? Color.parseColor("#0b57d0") : Color.parseColor("#5f6368"));
+        v.setViewPadding(R.id.wroot, 0, p == 0 ? 0 : (int) (10 * c.getResources().getDisplayMetrics().density), 0, 0);
+      } else {
+        v.setTextViewText(R.id.wdow, "");
+        v.setTextViewText(R.id.wdnum, "");
+        v.setInt(R.id.wdnum, "setBackgroundResource", 0);
+        v.setViewPadding(R.id.wroot, 0, 0, 0, 0);
+      }
+      v.setInt(R.id.wpbg, "setColorFilter", r.color);
+      v.setTextViewText(R.id.wt, r.title);
+      v.setTextColor(R.id.wt, r.kind == EMPTY ? Color.parseColor("#5f6368") : Color.WHITE);
+      v.setTextViewText(R.id.ws, r.sub);
+      v.setViewVisibility(R.id.ws, r.sub.isEmpty() ? View.GONE : View.VISIBLE);
+      Intent open = new Intent();
+      if (r.kind == TASK) open.putExtra("task_id", r.id);
+      if (r.kind == EVENT) { open.putExtra("ev_id", r.evId); open.putExtra("begin", r.begin); open.putExtra("end", r.end); }
+      v.setOnClickFillInIntent(R.id.wpill, open);
+      if (r.kind == TASK) {
+        v.setViewVisibility(R.id.wdone, View.VISIBLE);
+        Intent done = new Intent();
+        done.putExtra("done_id", r.id);
+        v.setOnClickFillInIntent(R.id.wdone, done);
+      } else {
+        v.setViewVisibility(R.id.wdone, View.GONE);
+      }
       return v;
     }
 
@@ -309,26 +465,30 @@ cat > $R/layout/widget.xml <<'EOF'
     android:layout_height="match_parent"
     android:orientation="vertical"
     android:background="@drawable/widget_bg"
-    android:padding="10dp">
+    android:paddingStart="10dp"
+    android:paddingEnd="10dp"
+    android:paddingTop="12dp"
+    android:paddingBottom="6dp">
     <LinearLayout
         android:layout_width="match_parent"
         android:layout_height="wrap_content"
         android:orientation="horizontal"
         android:gravity="center_vertical"
-        android:paddingBottom="6dp">
+        android:paddingStart="6dp"
+        android:paddingBottom="8dp">
         <TextView
             android:id="@+id/whead"
             android:layout_width="0dp"
             android:layout_height="wrap_content"
             android:layout_weight="1"
-            android:text="Tarefas"
-            android:textColor="#1d1d1b"
-            android:textSize="16sp"
-            android:textStyle="bold" />
+            android:text="Agenda"
+            android:textColor="#1f1f1f"
+            android:textSize="17sp"
+            android:fontFamily="sans-serif-medium" />
         <TextView
             android:id="@+id/wadd"
-            android:layout_width="34dp"
-            android:layout_height="34dp"
+            android:layout_width="36dp"
+            android:layout_height="36dp"
             android:gravity="center"
             android:text="+"
             android:textColor="#ffffff"
@@ -341,14 +501,15 @@ cat > $R/layout/widget.xml <<'EOF'
         android:layout_height="0dp"
         android:layout_weight="1"
         android:divider="@null"
-        android:dividerHeight="0dp" />
+        android:dividerHeight="0dp"
+        android:scrollbars="none" />
     <TextView
         android:id="@+id/wempty"
         android:layout_width="match_parent"
         android:layout_height="match_parent"
         android:gravity="center"
-        android:text="Nada para hoje 🎉"
-        android:textColor="#77756e"
+        android:text="Carregando…"
+        android:textColor="#5f6368"
         android:textSize="14sp" />
 </LinearLayout>
 EOF
@@ -359,69 +520,113 @@ cat > $R/layout/widget_item.xml <<'EOF'
     android:id="@+id/wroot"
     android:layout_width="match_parent"
     android:layout_height="wrap_content"
-    android:orientation="horizontal"
-    android:gravity="center_vertical"
-    android:paddingTop="3dp"
-    android:paddingBottom="3dp">
+    android:orientation="horizontal">
     <LinearLayout
-        android:id="@+id/wtxt"
+        android:layout_width="44dp"
+        android:layout_height="wrap_content"
+        android:orientation="vertical"
+        android:gravity="center_horizontal">
+        <TextView
+            android:id="@+id/wdow"
+            android:layout_width="wrap_content"
+            android:layout_height="wrap_content"
+            android:textColor="#5f6368"
+            android:textSize="11sp" />
+        <TextView
+            android:id="@+id/wdnum"
+            android:layout_width="30dp"
+            android:layout_height="30dp"
+            android:gravity="center"
+            android:textColor="#1f1f1f"
+            android:textSize="17sp"
+            android:fontFamily="sans-serif-medium" />
+    </LinearLayout>
+    <FrameLayout
+        android:id="@+id/wpill"
         android:layout_width="0dp"
         android:layout_height="wrap_content"
         android:layout_weight="1"
-        android:orientation="horizontal"
-        android:gravity="center_vertical">
-        <TextView
-            android:id="@+id/wbar"
-            android:layout_width="4dp"
-            android:layout_height="32dp"
-            android:layout_marginEnd="8dp" />
+        android:layout_marginTop="2dp"
+        android:layout_marginBottom="2dp">
+        <ImageView
+            android:id="@+id/wpbg"
+            android:layout_width="match_parent"
+            android:layout_height="match_parent"
+            android:scaleType="fitXY"
+            android:src="@drawable/widget_pill" />
         <LinearLayout
-            android:layout_width="0dp"
+            android:layout_width="match_parent"
             android:layout_height="wrap_content"
-            android:layout_weight="1"
-            android:orientation="vertical">
-            <TextView
-                android:id="@+id/wt"
-                android:layout_width="match_parent"
+            android:orientation="horizontal"
+            android:gravity="center_vertical"
+            android:minHeight="36dp"
+            android:paddingStart="10dp"
+            android:paddingEnd="4dp"
+            android:paddingTop="5dp"
+            android:paddingBottom="5dp">
+            <LinearLayout
+                android:layout_width="0dp"
                 android:layout_height="wrap_content"
-                android:textColor="#1d1d1b"
-                android:textSize="14sp"
-                android:maxLines="1"
-                android:ellipsize="end" />
+                android:layout_weight="1"
+                android:orientation="vertical">
+                <TextView
+                    android:id="@+id/wt"
+                    android:layout_width="match_parent"
+                    android:layout_height="wrap_content"
+                    android:textColor="#ffffff"
+                    android:textSize="13sp"
+                    android:fontFamily="sans-serif-medium"
+                    android:maxLines="2"
+                    android:ellipsize="end" />
+                <TextView
+                    android:id="@+id/ws"
+                    android:layout_width="match_parent"
+                    android:layout_height="wrap_content"
+                    android:textColor="#e6ffffff"
+                    android:textSize="11.5sp"
+                    android:maxLines="1"
+                    android:ellipsize="end" />
+            </LinearLayout>
             <TextView
-                android:id="@+id/ws"
-                android:layout_width="match_parent"
-                android:layout_height="wrap_content"
-                android:textColor="#77756e"
-                android:textSize="12sp"
-                android:maxLines="1"
-                android:ellipsize="end" />
+                android:id="@+id/wdone"
+                android:layout_width="34dp"
+                android:layout_height="34dp"
+                android:gravity="center"
+                android:text="○"
+                android:textColor="#ffffff"
+                android:textSize="22sp" />
         </LinearLayout>
-    </LinearLayout>
-    <TextView
-        android:id="@+id/wdone"
-        android:layout_width="40dp"
-        android:layout_height="40dp"
-        android:gravity="center"
-        android:text="✓"
-        android:textColor="#2f6f5e"
-        android:textSize="20sp"
-        android:textStyle="bold" />
+    </FrameLayout>
 </LinearLayout>
 EOF
 
 cat > $R/drawable/widget_bg.xml <<'EOF'
 <?xml version="1.0" encoding="utf-8"?>
 <shape xmlns:android="http://schemas.android.com/apk/res/android" android:shape="rectangle">
-    <solid android:color="#F6F5F1" />
-    <corners android:radius="20dp" />
+    <solid android:color="#FFFFFF" />
+    <corners android:radius="24dp" />
+</shape>
+EOF
+
+cat > $R/drawable/widget_pill.xml <<'EOF'
+<?xml version="1.0" encoding="utf-8"?>
+<shape xmlns:android="http://schemas.android.com/apk/res/android" android:shape="rectangle">
+    <solid android:color="#FFFFFF" />
+    <corners android:radius="8dp" />
+</shape>
+EOF
+
+cat > $R/drawable/widget_today.xml <<'EOF'
+<?xml version="1.0" encoding="utf-8"?>
+<shape xmlns:android="http://schemas.android.com/apk/res/android" android:shape="oval">
+    <solid android:color="#0b57d0" />
 </shape>
 EOF
 
 cat > $R/drawable/widget_add.xml <<'EOF'
 <?xml version="1.0" encoding="utf-8"?>
 <shape xmlns:android="http://schemas.android.com/apk/res/android" android:shape="oval">
-    <solid android:color="#2f6f5e" />
+    <solid android:color="#0b57d0" />
 </shape>
 EOF
 
@@ -429,7 +634,7 @@ cat > $R/xml/widget_info.xml <<'EOF'
 <?xml version="1.0" encoding="utf-8"?>
 <appwidget-provider xmlns:android="http://schemas.android.com/apk/res/android"
     android:minWidth="250dp"
-    android:minHeight="180dp"
+    android:minHeight="110dp"
     android:minResizeWidth="180dp"
     android:minResizeHeight="110dp"
     android:resizeMode="horizontal|vertical"
@@ -460,17 +665,20 @@ EOF
 cat > $R/values/widget_strings.xml <<'EOF'
 <?xml version="1.0" encoding="utf-8"?>
 <resources>
-    <string name="widget_desc">Suas tarefas de hoje</string>
+    <string name="widget_desc">Agenda e tarefas dos próximos 14 dias</string>
     <string name="sc_add">Anotar</string>
     <string name="sc_add_long">Anotar nova tarefa</string>
 </resources>
 EOF
 
 M=android/app/src/main/AndroidManifest.xml
+# ler a agenda do celular (todos os calendários sincronizados)
+sed -i 's#<application#<uses-permission android:name="android.permission.READ_CALENDAR"/><application#' $M
 # widget, serviço e atividade de clique
 sed -i 's#</application>#<receiver android:name=".TarefasWidget" android:exported="true"><intent-filter><action android:name="android.appwidget.action.APPWIDGET_UPDATE"/></intent-filter><meta-data android:name="android.appwidget.provider" android:resource="@xml/widget_info"/></receiver><service android:name=".WidgetService" android:permission="android.permission.BIND_REMOTEVIEWS" android:exported="false"/><activity android:name=".WidgetClickActivity" android:theme="@android:style/Theme.NoDisplay" android:excludeFromRecents="true" android:exported="false"/></application>#' $M
 # atalho do ícone (pressionar e segurar o ícone do app)
 perl -0pi -e 's#</intent-filter>#</intent-filter><meta-data android:name="android.app.shortcuts" android:resource="\@xml/shortcuts"/>#' $M
 grep -q "TarefasWidget" $M
 grep -q "android.app.shortcuts" $M
+grep -q "READ_CALENDAR" $M
 echo "Widget, atalho e botão Feito criados"

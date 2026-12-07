@@ -240,15 +240,7 @@ LN.addListener('localNotificationActionPerformed',e=>{const x=(e.notification&&e
 if(x.k==='fd')return fd();if(x.k==='sum')return go('hoje');if(x.k==='rev')return rev();if(!x.id)return;const t=T(x.id);
 if(a==='done'){if(t&&t.st!=='feito')fin(x.id)}else if(a==='later')snz(x.id,'later',x.rm,x.k);else if(a==='more')snm([x.id]);else if(t)edit(x.id)})}
 var wT;
-function wdat(){const x=td(),L=V().filter(t=>t.st!=='feito'&&t.st!=='ideia'&&t.due),it=[],tmv=t=>t.tm||'99:99',sf=d=>d.slice(8)+'/'+d.slice(5,7),
-srt=(a,byDay)=>a.sort((p,q)=>(byDay?p.due.localeCompare(q.due):0)||tmv(p).localeCompare(tmv(q))),
-row=(t,c)=>({id:t.id,t:t.t,s:[t.due<x?'Atrasada '+sf(t.due):'',t.tm||'',t.st==='aguardando'?'📞 '+(t.wn||'cobrar'):''].filter(Boolean).join(' · '),c:t.due<x?'#c0392b':c}),
-day=d=>new Date(d+'T12:00').toLocaleDateString('pt-BR',{weekday:'long',day:'numeric',month:'short'});
-const hj=srt(L.filter(t=>t.due<=x),1),r0=RV().filter(r=>sch(r,x)&&!r.log.includes(x)),nh=hj.length+r0.length;
-it.push({h:1,t:'HOJE · '+nh});hj.forEach(t=>it.push(row(t,'#2f6f5e')));r0.forEach(r=>it.push({id:r.id,t:r.t,s:'🔁 Rotina',c:'#5b7fa6'}));
-if(!nh)it.push({id:'',t:'Nada para hoje 🎉',s:'',c:'#2f6f5e',nd:1});
-for(let i=1;i<=7;i++){const d=ad(x,i),a=srt(L.filter(t=>t.due===d));if(!a.length)continue;it.push({h:1,t:(i===1?'AMANHÃ':day(d)).toUpperCase()+' · '+a.length});a.forEach(t=>it.push(row(t,'#8a8880')))}
-return{day:x,head:'Hoje · '+nh,items:it.slice(0,40)}}
+function wdat(){const x=td(),lim=ad(x,13),L=V().filter(t=>t.st!=='feito'&&t.st!=='ideia'&&t.due&&t.due<=lim),sf=d=>d.slice(8)+'/'+d.slice(5,7),tasks=L.map(t=>({id:t.id,t:t.t,due:t.due,tm:t.tm||'',s:[t.due<x?'Atrasada '+sf(t.due):'',t.st==='aguardando'?'📞 '+(t.wn||'cobrar'):'',(t.subs||[]).length?(t.subs.filter(z=>z.d).length+'/'+t.subs.length):''].filter(Boolean).join(' · ')}));RV().filter(r=>sch(r,x)&&!r.log.includes(x)).forEach(r=>tasks.push({id:r.id,t:r.t,due:x,tm:'',s:'🔁 Rotina',rot:1}));return{day:x,tasks:tasks.slice(0,80)}}
 function pushW(){if(!isN())return;const W=Capacitor.Plugins&&Capacitor.Plugins.WidgetBridge;if(!W)return;clearTimeout(wT);wT=setTimeout(()=>{try{W.update({json:JSON.stringify(wdat())})}catch(e){}},1000)}
 function wOpen(){if(!isN())return;const W=Capacitor.Plugins&&Capacitor.Plugins.WidgetBridge;if(!W)return;
 W.getDone().then(r=>{(r.ids||[]).forEach(id=>{const t=T(id);if(t){if(t.st!=='feito')fin(id)}else{const q=S.rot.find(z=>z.id===id);if(q&&!q.log.includes(td()))rt(id)}})}).catch(()=>{});
