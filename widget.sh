@@ -335,6 +335,25 @@ public class WidgetService extends RemoteViewsService {
 
       // Eventos de todos os calendários visíveis do celular
       boolean perm = Build.VERSION.SDK_INT < 23 || c.checkSelfPermission(Manifest.permission.READ_CALENDAR) == PackageManager.PERMISSION_GRANTED;
+      java.util.Map<Long, String> calName = new java.util.HashMap<>();
+      java.util.Map<Long, Boolean> calOn = new java.util.HashMap<>();
+      java.util.Map<Long, Integer> calCount = new java.util.HashMap<>();
+      String diagErr = "";
+      if (perm) {
+        Cursor cc = null;
+        try {
+          cc = c.getContentResolver().query(CalendarContract.Calendars.CONTENT_URI,
+              new String[]{CalendarContract.Calendars._ID, CalendarContract.Calendars.CALENDAR_DISPLAY_NAME, CalendarContract.Calendars.VISIBLE, CalendarContract.Calendars.SYNC_EVENTS},
+              null, null, null);
+          while (cc != null && cc.moveToNext()) {
+            long cid = cc.getLong(0);
+            calName.put(cid, cc.getString(1) + " v" + cc.getInt(2) + "s" + cc.getInt(3));
+            calOn.put(cid, cc.getInt(2) == 1 || cc.getInt(3) == 1);
+            calCount.put(cid, 0);
+          }
+        } catch (Exception e) { diagErr += " cal:" + e.getClass().getSimpleName(); }
+        finally { if (cc != null) cc.close(); }
+      }
       if (perm) {
         Cursor cur = null;
         try {
@@ -343,12 +362,17 @@ public class WidgetService extends RemoteViewsService {
           ContentUris.appendId(b, t1 + 86400000L);
           String[] proj = {CalendarContract.Instances.EVENT_ID, CalendarContract.Instances.TITLE, CalendarContract.Instances.BEGIN,
               CalendarContract.Instances.END, CalendarContract.Instances.ALL_DAY, CalendarContract.Instances.DISPLAY_COLOR,
-              CalendarContract.Instances.SELF_ATTENDEE_STATUS, CalendarContract.Instances.STATUS};
-          cur = c.getContentResolver().query(b.build(), proj, CalendarContract.Instances.VISIBLE + "=1", null, CalendarContract.Instances.BEGIN + " ASC");
+              CalendarContract.Instances.SELF_ATTENDEE_STATUS, CalendarContract.Instances.STATUS, CalendarContract.Instances.CALENDAR_ID};
+          cur = c.getContentResolver().query(b.build(), proj, null, null, CalendarContract.Instances.BEGIN + " ASC");
           SimpleDateFormat utc = new SimpleDateFormat("yyyy-MM-dd", Locale.US);
           utc.setTimeZone(TimeZone.getTimeZone("UTC"));
           SimpleDateFormat loc = new SimpleDateFormat("yyyy-MM-dd", Locale.US);
           while (cur != null && cur.moveToNext()) {
+           try {
+            long calId = cur.getLong(8);
+            Boolean onCal = calOn.get(calId);
+            if (onCal != null && !onCal) continue;
+            calCount.put(calId, (calCount.containsKey(calId) ? calCount.get(calId) : 0) + 1);
             if (cur.getInt(6) == CalendarContract.Attendees.ATTENDEE_STATUS_DECLINED) continue;
             if (cur.getInt(7) == CalendarContract.Events.STATUS_CANCELED) continue;
             long be = cur.getLong(2), en = cur.getLong(3);
@@ -380,9 +404,10 @@ public class WidgetService extends RemoteViewsService {
               }
               days.get(i).add(r);
             }
+           } catch (Exception e) { diagErr += " row:" + e.getClass().getSimpleName(); }
           }
-        } catch (Exception e) {
-        } finally { if (cur != null) cur.close(); }
+        } catch (Exception e) { diagErr += " q:" + e.getClass().getSimpleName() + ":" + e.getMessage(); }
+        finally { if (cur != null) cur.close(); }
       }
 
       SimpleDateFormat dow = new SimpleDateFormat("EEE", br);
@@ -406,6 +431,12 @@ public class WidgetService extends RemoteViewsService {
         Row r = new Row(); r.kind = PERM; r.first = true; r.day = "|"; r.title = "Toque para mostrar a agenda"; r.sub = "Abra o app e permita ler o calendário"; r.color = Color.parseColor("#80868b");
         out.add(0, r);
       }
+      // Diagnóstico temporário (no fim da lista)
+      StringBuilder sb = new StringBuilder();
+      for (Long cid : calName.keySet()) sb.append(calName.get(cid)).append("=").append(calCount.get(cid)).append("; ");
+      Row dg = new Row(); dg.kind = EMPTY; dg.first = true; dg.day = "|"; dg.title = "🔧 " + (perm ? "perm ok" : "sem perm") + diagErr;
+      dg.sub = sb.toString(); dg.color = Color.parseColor("#e8eaed");
+      out.add(dg);
       rows = out;
     }
 
@@ -434,6 +465,8 @@ public class WidgetService extends RemoteViewsService {
       v.setTextViewText(R.id.wt, r.title);
       v.setTextColor(R.id.wt, r.kind == EMPTY ? Color.parseColor("#5f6368") : Color.WHITE);
       v.setTextViewText(R.id.ws, r.sub);
+      v.setTextColor(R.id.ws, r.kind == EMPTY ? Color.parseColor("#5f6368") : Color.parseColor("#e6ffffff"));
+      v.setInt(R.id.ws, "setMaxLines", r.kind == EMPTY ? 12 : 1);
       v.setViewVisibility(R.id.ws, r.sub.isEmpty() ? View.GONE : View.VISIBLE);
       Intent open = new Intent();
       if (r.kind == TASK) open.putExtra("task_id", r.id);
