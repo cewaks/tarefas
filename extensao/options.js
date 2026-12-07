@@ -10,7 +10,7 @@ async function show() {
   $('#cid').value = (await store.get('clientId')) || '';
   const g = (await store.get('g')) || {};
   $('#gst').innerHTML = Object.entries(CFG.accounts).map(([k, a]) =>
-    `<div class="row"><div class="bx"><div class="t">${a.label}</div><div class="s">${a.email}</div></div>${g[k] && g[k].ok ? (g[k].mail === false || g[k].cal === false ? `<span class="no">falta ${[g[k].cal === false ? 'Calendário' : '', g[k].mail === false ? 'Gmail' : ''].filter(Boolean).join(' e ')}</span>` : '<span class="ok">✓</span>') : ''}<button class="sm" data-g="${k}">${g[k] && g[k].ok ? 'Reconectar' : 'Conectar'}</button></div>`).join('');
+    `<div class="row"><div class="bx"><div class="t">${a.label}</div><div class="s">${a.email}</div></div>${g[k] && g[k].ok ? (g[k].mail === false || g[k].cal === false || g[k].mod === false ? `<span class="no">falta ${[g[k].cal === false ? 'Calendário' : '', g[k].mail === false ? 'Gmail' : g[k].mod === false ? 'permissão de marcar lido (reconecte)' : ''].filter(Boolean).join(' e ')}</span>` : '<span class="ok">✓</span>') : ''}<button class="sm" data-g="${k}">${g[k] && g[k].ok ? 'Reconectar' : 'Conectar'}</button></div>`).join('');
 }
 
 $('#sbl').onclick = async () => {

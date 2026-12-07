@@ -14,8 +14,8 @@ const CFG = {
     { id: 'pt-br.judaism#holiday@group.v.calendar.google.com', label: 'Feriados', color: '#8a6fb0' }
   ],
   scopes: {
-    pessoal: 'https://www.googleapis.com/auth/calendar.readonly https://www.googleapis.com/auth/gmail.readonly',
-    trabalho: 'https://www.googleapis.com/auth/calendar.readonly https://www.googleapis.com/auth/gmail.readonly'
+    pessoal: 'https://www.googleapis.com/auth/calendar.readonly https://www.googleapis.com/auth/gmail.modify',
+    trabalho: 'https://www.googleapis.com/auth/calendar.readonly https://www.googleapis.com/auth/gmail.modify'
   }
 };
 
@@ -107,6 +107,36 @@ function calLink(t) {
     '&text=' + encodeURIComponent(t.t) + '&dates=' + d + '&details=' + encodeURIComponent(t.next || t.nt || '');
 }
 
+/* ---------- Gmail: prévia e marcar como lido ---------- */
+function b64u(s) {
+  const bin = atob(s.replace(/-/g, '+').replace(/_/g, '/'));
+  return new TextDecoder('utf-8').decode(Uint8Array.from(bin, c => c.charCodeAt(0)));
+}
+function htmlToText(h) {
+  const d = new DOMParser().parseFromString(h, 'text/html');
+  d.querySelectorAll('style,script,head').forEach(e => e.remove());
+  d.querySelectorAll('br').forEach(e => e.replaceWith('\n'));
+  d.querySelectorAll('p,div,tr,li,h1,h2,h3').forEach(e => e.append('\n'));
+  return (d.body ? d.body.textContent : '').replace(/[ \t\u00a0]+/g, ' ').replace(/\n\s*\n\s*\n+/g, '\n\n').trim();
+}
+async function mailBody(id, token) {
+  const m = await gGet('https://gmail.googleapis.com/gmail/v1/users/me/messages/' + id + '?format=full', token);
+  let plain = '', html = '';
+  (function walk(p) {
+    if (!p) return;
+    if (p.mimeType === 'text/plain' && p.body && p.body.data && !plain) plain = b64u(p.body.data);
+    else if (p.mimeType === 'text/html' && p.body && p.body.data && !html) html = b64u(p.body.data);
+    (p.parts || []).forEach(walk);
+  })(m.payload);
+  return (plain || htmlToText(html) || m.snippet || '').trim();
+}
+async function markRead(id, token) {
+  const r = await fetch('https://gmail.googleapis.com/gmail/v1/users/me/messages/' + id + '/modify', {
+    method: 'POST', headers: { Authorization: 'Bearer ' + token, 'Content-Type': 'application/json' }, body: JSON.stringify({ removeLabelIds: ['UNREAD'] })
+  });
+  if (!r.ok) { const e = new Error('Gmail ' + r.status); e.status = r.status; throw e }
+}
+
 /* ---------- Google ---------- */
 const redirectUri = () => chrome.identity.getRedirectURL();
 async function gToken(acct, interactive) {
@@ -128,7 +158,7 @@ async function gToken(acct, interactive) {
     const p = new URLSearchParams(new URL(back).hash.slice(1));
     if (!p.get('access_token')) throw new Error(p.get('error') || 'sem token');
     const sc = p.get('scope') || '';
-    g[acct] = { token: p.get('access_token'), exp: Date.now() + (+p.get('expires_in') - 60) * 1000, ok: true, cal: sc.includes('calendar'), mail: sc.includes('gmail') };
+    g[acct] = { token: p.get('access_token'), exp: Date.now() + (+p.get('expires_in') - 60) * 1000, ok: true, cal: sc.includes('calendar'), mail: sc.includes('gmail'), mod: sc.includes('gmail.modify') };
     await store.set('g', g);
     return g[acct].token;
   } catch (e) {
@@ -183,6 +213,6 @@ async function loadMail(acct, token) {
     const h = n => ((m.payload.headers || []).find(x => x.name === n) || {}).value || '';
     const from = h('From').replace(/<.*?>/, '').replace(/"/g, '').trim() || h('From');
     return { id: m.id, thread: m.threadId, subj: h('Subject') || '(sem assunto)', from, snip: m.snippet || '', date: new Date(+m.internalDate),
-      link: 'https://mail.google.com/mail/u/?authuser=' + encodeURIComponent(email) + '#all/' + m.threadId };
+      link: 'https://mail.google.com/mail/u/' + email + '/#all/' + m.threadId };
   });
 }

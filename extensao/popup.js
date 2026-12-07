@@ -37,7 +37,7 @@ function render() {
     if (err) { h += `<p class="mu">${esc(err)}</p>`; continue }
     if (!L) { h += '<p class="mu">—</p>'; continue }
     if (!L.length) { h += '<p class="mu">Nada não lido 🎉</p>'; continue }
-    h += L.map(m => `<div class="row"><div class="bx"><a href="${esc(m.link)}" target="_blank"><div class="t" dir="auto">${esc(m.subj)}</div><div class="s" dir="auto">${esc(m.from)} · ${esc(m.snip)}</div></a></div><button class="sm" data-mail="${a}|${m.id}" title="Virar tarefa para hoje">＋ Tarefa</button></div>`).join('');
+    h += L.map(m => `<div class="row"><div class="bx" data-prev="${a}|${m.id}" title="Ver e-mail"><div class="t" dir="auto">${esc(m.subj)}</div><div class="s" dir="auto">${esc(m.from)} · ${esc(m.snip)}</div></div><button class="sm" data-read="${a}|${m.id}" title="Marcar como lido">✓</button></div>`).join('');
   }
   $('#app').innerHTML = h;
 }
@@ -85,12 +85,16 @@ document.addEventListener('click', async e => {
   const ed = e.target.closest('[data-edit]');
   if (ed) { openEditor(ed.dataset.edit); return }
   if (e.target.closest('#md') && !e.target.closest('.md')) { closeEditor(); return }
+  const pv = e.target.closest('[data-prev]');
+  if (pv) { openMail(...pv.dataset.prev.split('|')); return }
+  const rd = e.target.closest('[data-read]');
+  if (rd) { readMail(...rd.dataset.read.split('|')); return }
   const m = e.target.closest('[data-mail]');
   if (m) {
     if (!S) return toast('Entre no app Tarefas em ⚙️');
     const [a, id] = m.dataset.mail.split('|'), mail = (DATA.mail[a] || []).find(x => x.id === id); if (!mail) return;
     const t = newTask(S, { t: mail.subj.slice(0, 80), due: td(), nt: 'E-mail (' + CFG.accounts[a].label + ') de ' + mail.from + '\n' + mail.link });
-    try { await insertTask(S, t); TASKS.push(t); render(); toast('Tarefa criada para hoje') } catch (err) { toast(err.message) }
+    try { await insertTask(S, t); TASKS.push(t); closeEditor(); render(); toast('Tarefa criada para hoje') } catch (err) { toast(err.message) }
   }
 });
 const ST = [['fazer', 'A fazer'], ['aguardando', 'Aguardando'], ['ideia', 'Ideia (sem data)']];
@@ -119,6 +123,24 @@ function openEditor(id) {
     try { const d = await updateTask(S, n); Object.assign(t, d); closeEditor(); render(); toast('Salvo') } catch (err) { toast(err.message) }
   };
   $('#et').focus();
+}
+async function openMail(a, id) {
+  const mail = (DATA.mail[a] || []).find(x => x.id === id); if (!mail) return;
+  const div = document.createElement('div'); div.id = 'md';
+  div.innerHTML = `<div class="md"><div class="s mu">${esc(CFG.accounts[a].label)} · ${esc(new Date(mail.date).toLocaleString('pt-BR', { dateStyle: 'short', timeStyle: 'short' }))}</div>
+  <h3 dir="auto">${esc(mail.subj)}</h3><div class="mu" dir="auto">${esc(mail.from)}</div>
+  <div class="mb" id="mbody" dir="auto">Carregando…</div>
+  <div class="r3"><a class="b g" href="${esc(mail.link)}" target="_blank" style="text-align:center">Abrir no Gmail</a><button class="b g" data-mail="${a}|${id}">＋ Tarefa</button><button class="b" data-read="${a}|${id}">✓ Lido</button></div></div>`;
+  document.body.appendChild(div);
+  try { const tok = await gToken(a, false); const txt = await mailBody(id, tok); const el = $('#mbody'); if (el) el.textContent = txt || '(sem texto)' }
+  catch (err) { const el = $('#mbody'); if (el) el.textContent = 'Não consegui carregar o texto. Use "Abrir no Gmail".' }
+}
+async function readMail(a, id) {
+  try {
+    const tok = await gToken(a, false); await markRead(id, tok);
+    DATA.mail[a] = (DATA.mail[a] || []).filter(x => x.id !== id); closeEditor(); render(); toast('Marcado como lido');
+    store.set('cache', { TASKS, DATA, at: Date.now() });
+  } catch (err) { toast(err.status === 403 ? 'Falta permissão: em ⚙️, clique em Reconectar nesta conta.' : 'Não consegui marcar: ' + err.message) }
 }
 function closeEditor() { const d = $('#md'); if (d) d.remove() }
 document.addEventListener('keydown', e => { if (e.key === 'Escape') closeEditor() });

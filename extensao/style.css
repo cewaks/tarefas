@@ -46,3 +46,6 @@ select,textarea{font:inherit;color:var(--tx);background:var(--bg);border:1px sol
 .r2{display:grid;grid-template-columns:1fr 1fr;gap:8px}.r3{display:flex;gap:6px;margin:2px 0 4px}
 .md label{margin:6px 0}
 .cal{border:1px solid var(--bd);border-radius:8px;padding:2px 6px;align-self:center;text-decoration:none}.cal:hover{border-color:var(--ac)}
+.mb{white-space:pre-wrap;word-wrap:break-word;max-height:330px;overflow:auto;background:var(--bg);border:1px solid var(--bd);border-radius:8px;padding:8px;margin:8px 0;font-size:13px}
+.r3 .b{margin:0}
+.row .bx[data-prev]{cursor:pointer}.row .bx[data-prev]:hover .t{text-decoration:underline}
