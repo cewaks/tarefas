@@ -13,6 +13,8 @@ const CFG = {
     { id: 'family09721499730358130368@group.calendar.google.com', label: 'Família', color: '#b7791f' },
     { id: 'pt-br.judaism#holiday@group.v.calendar.google.com', label: 'Feriados', color: '#8a6fb0' }
   ],
+  // Calendários extras da conta do trabalho, procurados pelo nome (ex.: "Dealers Squad")
+  workExtra: ['dealers squad'],
   scopes: {
     pessoal: 'https://www.googleapis.com/auth/calendar.readonly https://www.googleapis.com/auth/gmail.modify',
     trabalho: 'https://www.googleapis.com/auth/calendar.readonly https://www.googleapis.com/auth/gmail.modify'
@@ -172,14 +174,24 @@ async function gGet(url, token) {
   return r.json();
 }
 async function loadEvents(tokP, tokW, from, to) {
-  const out = [], errs = [];
-  for (const c of CFG.calendars) {
-    const tries = c.work ? [tokW, tokP] : [tokP]; // trabalho: primeiro pela conta do trabalho (a pessoal só vê "ocupado")
+  const out = [], errs = [], cals = CFG.calendars.slice();
+  if (tokW) {
+    try {
+      const L = await gGet('https://www.googleapis.com/calendar/v3/users/me/calendarList?maxResults=250', tokW);
+      (L.items || []).forEach(it => {
+        const n = (it.summaryOverride || it.summary || '').toLowerCase();
+        if (CFG.workExtra.some(x => n.includes(x)) && !cals.some(c => c.id === it.id))
+          cals.push({ id: it.id, label: it.summaryOverride || it.summary, color: it.backgroundColor || '#5b7fa6', work: true, extra: true });
+      });
+    } catch (e) { /* sem lista de calendários do trabalho */ }
+  }
+  for (const c of cals) {
+    const tries = c.extra ? [tokW] : c.work ? [tokW, tokP] : [tokP]; // trabalho: primeiro pela conta do trabalho (a pessoal só vê "ocupado")
     let done = false;
     for (const tok of tries) {
       if (!tok || done) continue;
       try {
-        const u = 'https://www.googleapis.com/calendar/v3/calendars/' + encodeURIComponent(c.work && tok === tokW ? 'primary' : c.id) +
+        const u = 'https://www.googleapis.com/calendar/v3/calendars/' + encodeURIComponent(c.work && !c.extra && tok === tokW ? 'primary' : c.id) +
           '/events?singleEvents=true&orderBy=startTime&maxResults=100&timeMin=' + encodeURIComponent(new Date(from + 'T00:00').toISOString()) +
           '&timeMax=' + encodeURIComponent(new Date(to + 'T00:00').toISOString());
         const j = await gGet(u, tok);
