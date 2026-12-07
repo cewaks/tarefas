@@ -1,0 +1,36 @@
+<!DOCTYPE html>
+<html lang="pt-BR"><head><meta charset="utf-8"><title>Configurar · Tarefas + Agenda</title><link rel="stylesheet" href="style.css"></head>
+<body><div class="page">
+<h2>⚙️ Tarefas + Agenda</h2>
+
+<div class="card"><h3>1. App Tarefas</h3>
+<p class="mu">Mesmo e-mail e senha que você usa no app.</p>
+<div id="sbst"></div>
+<div id="sbf"><label>E-mail<input id="se" type="email"></label><label>Senha<input id="sp" type="password"></label><button class="b" id="sbl">Entrar</button></div>
+<button class="b g" id="sbo" style="display:none">Sair</button>
+</div>
+
+<div class="card"><h3>2. Google (calendários e e-mails)</h3>
+<p class="mu">Uma vez só: crie uma "chave" no Google Cloud para a extensão poder ler seus calendários e e-mails (só leitura).</p>
+<ol>
+<li>Abra <a href="https://console.cloud.google.com/projectcreate" target="_blank"><u>console.cloud.google.com</u></a> com a conta <b>cewaks@gmail.com</b> e crie um projeto (ex.: "Tarefas").</li>
+<li>Ative as APIs: <a href="https://console.cloud.google.com/apis/library/calendar-json.googleapis.com" target="_blank"><u>Google Calendar API</u></a> e <a href="https://console.cloud.google.com/apis/library/gmail.googleapis.com" target="_blank"><u>Gmail API</u></a> (botão "Ativar").</li>
+<li>Em <a href="https://console.cloud.google.com/auth/overview" target="_blank"><u>Google Auth Platform</u></a>, configure: tipo <b>Externo</b>, nome "Tarefas", seu e-mail. Em <b>Público-alvo</b>, adicione como usuários de teste: <code>cewaks@gmail.com</code> e <code>yossef.wakslicht@worthy.com</code>.</li>
+<li>Em <a href="https://console.cloud.google.com/auth/clients" target="_blank"><u>Clientes</u></a> → Criar cliente → tipo <b>Aplicativo da Web</b>. Em "URIs de redirecionamento autorizados" cole:<br><code id="ru"></code></li>
+<li>Copie o <b>ID do cliente</b> e cole aqui:</li>
+</ol>
+<label>ID do cliente<input id="cid" placeholder="123…apps.googleusercontent.com"></label>
+<button class="b g" id="cids">Salvar ID</button>
+<p class="mu">Na hora de entrar, o Google vai avisar que o app "não foi verificado". É normal: o app é seu. Toque em <b>Continuar</b>.</p>
+<h4>Contas</h4>
+<div id="gst"></div>
+</div>
+
+<div class="card"><h3>Dicas</h3>
+<p class="mu">Fixe a extensão: clique no ícone de quebra-cabeça 🧩 do Chrome e no alfinete ao lado de "Tarefas + Agenda".</p>
+<p class="mu">Se a empresa bloquear apps externos na conta do trabalho, o calendário do trabalho continua aparecendo pela conta pessoal (ele já está compartilhado lá). Só os e-mails do trabalho ficam de fora.</p>
+</div>
+<div id="tt"></div>
+</div>
+<script src="lib.js"></script><script src="options.js"></script>
+</body></html>

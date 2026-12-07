@@ -1,0 +1,16 @@
+{
+  "manifest_version": 3,
+  "name": "Tarefas + Agenda",
+  "version": "1.0",
+  "description": "Suas tarefas, calendários e e-mails não lidos num clique.",
+  "key": "MIIBIjANBgkqhkiG9w0BAQEFAAOCAQ8AMIIBCgKCAQEAugoZArVU49yAGVgUo9HVIhWyWZavlwpn0n5uMRy7du5NeyX3C2HF0vyHWPghe612tEk9jQd2uHWGyKW94vATfJVNbWMyMhbU+8ZVny8bgn+xNevrNqbdFWOLb3FvXrIY2Y7B8l+MCCqigmNwPmt7ORsmPpDhnbqbh03cdT0wUygkhgZ/15QGpsduq4hTC8N8xyUg3LDm2xRbto4bEBnPcBJ8MrknrqzA92W2wk6+KnL8To5KpAN3pESBdIdc0wuJAznVOFYhKhg1QLNZRUBTQ5opsmR58ypQbPLDjqcBhubLm9ivkn2NyNnPTJnrIFcTNZpQ3Ulf2jRuptOGfVstKwIDAQAB",
+  "action": { "default_popup": "popup.html", "default_title": "Tarefas + Agenda", "default_icon": { "128": "icon-128.png" } },
+  "icons": { "128": "icon-128.png" },
+  "options_ui": { "page": "options.html", "open_in_tab": true },
+  "permissions": ["identity", "storage"],
+  "host_permissions": [
+    "https://cczqveaozswobnwsanoj.supabase.co/*",
+    "https://www.googleapis.com/*",
+    "https://gmail.googleapis.com/*"
+  ]
+}
