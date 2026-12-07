@@ -73,6 +73,12 @@ function newTask(s, o) {
 async function insertTask(s, t) {
   await sbWrite('POST', '/rest/v1/items', s, { household: s.hh, id: t.id, kind: 'task', owner: s.uid, priv: !!t.priv, data: t });
 }
+async function updateTask(s, t, msg) {
+  const d = JSON.parse(JSON.stringify(t));
+  d.log = (d.log || []).concat({ d: td(), m: msg || 'Editada' }); d.up = td();
+  await sbWrite('PATCH', '/rest/v1/items?household=eq.' + s.hh + '&id=eq.' + t.id, s, { data: d, deleted: false, updated_at: new Date().toISOString() });
+  return d;
+}
 // Mesmo comportamento do app: marca como feita e, se for periódica, cria a próxima.
 async function completeTask(s, t) {
   const d = JSON.parse(JSON.stringify(t)); delete d.id;
@@ -146,7 +152,8 @@ async function loadEvents(tokP, tokW, from, to) {
           for (let d = sd; d <= ed && d < to; d = ad(d, 1)) {
             if (d < from) continue;
             const tm = allDay || d !== sd ? '' : new Date(e.start.dateTime).toTimeString().slice(0, 5);
-            out.push({ kind: 'ev', day: d, tm, t: e.summary || '(sem título)', cal: c, link: e.htmlLink, meet: e.hangoutLink || '' });
+            const au = c.work ? CFG.accounts.trabalho.email : CFG.accounts.pessoal.email, wa = (u, sep) => u ? u + (u.includes('?') ? '&' : '?') + 'authuser=' + encodeURIComponent(au) : '';
+            out.push({ kind: 'ev', day: d, tm, t: e.summary || '(sem título)', cal: c, link: wa(e.htmlLink), meet: wa(e.hangoutLink || '') });
           }
         });
         done = true;

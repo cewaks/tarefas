@@ -48,7 +48,7 @@ function row(it) {
     return `<div class="row ev" style="--c:${it.cal.color}"><div class="tm">${it.tm || 'dia'}</div><div class="bx"><a href="${esc(it.meet || it.link)}" target="_blank">${body}</a></div></div>`;
   }
   const t = it.ref, sub = [it.late ? 'Atrasada ' + fm(it.due) : '', t.st === 'aguardando' ? '⏳ ' + (t.wn || 'aguardando') : '', (t.subs || []).length ? (t.subs.filter(s => s.d).length + '/' + t.subs.length) : ''].filter(Boolean).join(' · ');
-  return `<div class="row tk${it.late ? ' late' : ''}"><button class="ck" data-done="${t.id}" title="Concluir"></button><div class="tm">${it.tm || ''}</div><div class="bx"><div class="t" dir="auto">${esc(t.t)}</div>${sub ? `<div class="s">${esc(sub)}</div>` : ''}</div></div>`;
+  return `<div class="row tk${it.late ? ' late' : ''}"><button class="ck" data-done="${t.id}" title="Concluir"></button><div class="tm">${it.tm || ''}</div><div class="bx" data-edit="${t.id}" title="Editar"><div class="t" dir="auto">${esc(t.t)}</div>${sub ? `<div class="s">${esc(sub)}</div>` : ''}</div></div>`;
 }
 
 async function refresh() {
@@ -82,6 +82,9 @@ document.addEventListener('click', async e => {
     try { await completeTask(S, t); t.st = 'feito'; render(); toast('Feito! 🎉' + (t.per ? ' A próxima foi criada.' : '')) } catch (err) { toast(err.message) }
     return;
   }
+  const ed = e.target.closest('[data-edit]');
+  if (ed) { openEditor(ed.dataset.edit); return }
+  if (e.target.closest('#md') && !e.target.closest('.md')) { closeEditor(); return }
   const m = e.target.closest('[data-mail]');
   if (m) {
     if (!S) return toast('Entre no app Tarefas em ⚙️');
@@ -90,6 +93,34 @@ document.addEventListener('click', async e => {
     try { await insertTask(S, t); TASKS.push(t); render(); toast('Tarefa criada para hoje') } catch (err) { toast(err.message) }
   }
 });
+const ST = [['fazer', 'A fazer'], ['aguardando', 'Aguardando'], ['ideia', 'Ideia (sem data)']];
+function openEditor(id) {
+  const t = TASKS.find(x => x.id === id); if (!t) return;
+  const div = document.createElement('div'); div.id = 'md';
+  div.innerHTML = `<div class="md"><h3>Editar tarefa</h3>
+  <label>Título<input id="et" value="${esc(t.t)}" dir="auto"></label>
+  <label>Etapa<select id="es">${ST.map(([k, l]) => `<option value="${k}"${k === t.st ? ' selected' : ''}>${l}</option>`).join('')}</select></label>
+  <div class="r2"><label>Dia<input id="ed" type="date" value="${esc(t.due || '')}"></label><label>Hora<input id="eh" type="time" value="${esc(t.tm || '')}"></label></div>
+  <div class="r3"><button class="sm" data-q="1">Amanhã</button><button class="sm" data-q="sun">Domingo</button><button class="sm" data-q="7">+1 semana</button></div>
+  ${t.st === 'aguardando' || t.wn ? `<label>Aguardando quem?<input id="ew" value="${esc(t.wn || '')}"></label>` : ''}
+  <label>Subtarefas (uma por linha)<textarea id="eb" dir="auto">${esc((t.subs || []).map(x => x.t).join('\n'))}</textarea></label>
+  <label>Anotações<textarea id="en" dir="auto" rows="5">${esc(t.nt || '')}</textarea></label>
+  <div class="r2"><button class="b" id="esv">Salvar</button><button class="b g" id="ecl">Cancelar</button></div></div>`;
+  document.body.appendChild(div);
+  div.querySelectorAll('[data-q]').forEach(b => b.onclick = () => { const q = b.dataset.q, x = td(); $('#ed').value = q === 'sun' ? ad(x, (7 - new Date().getDay()) % 7 || 7) : ad(x, +q) });
+  $('#ecl').onclick = closeEditor;
+  $('#esv').onclick = async () => {
+    const title = $('#et').value.trim(); if (!title) return toast('Dê um título');
+    const st = $('#es').value, old = t.subs || [];
+    const n = Object.assign({}, t, { t: title, st, due: st === 'ideia' ? '' : $('#ed').value, tm: st === 'ideia' || !$('#ed').value ? '' : $('#eh').value, nt: $('#en').value,
+      subs: $('#eb').value.split('\n').map(x => x.trim()).filter(Boolean).map(x => ({ t: x, d: (old.find(q => q.t === x) || {}).d || 0 })) });
+    if ($('#ew')) n.wn = $('#ew').value;
+    try { const d = await updateTask(S, n); Object.assign(t, d); closeEditor(); render(); toast('Salvo') } catch (err) { toast(err.message) }
+  };
+  $('#et').focus();
+}
+function closeEditor() { const d = $('#md'); if (d) d.remove() }
+document.addEventListener('keydown', e => { if (e.key === 'Escape') closeEditor() });
 $('#bi').onclick = () => addQuick('ideia');
 $('#bf').onclick = () => addQuick('fazer');
 $('#q').addEventListener('keydown', e => { if (e.key === 'Enter') addQuick('fazer') });
