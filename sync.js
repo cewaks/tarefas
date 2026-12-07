@@ -44,7 +44,7 @@ ssnap()}catch(e){}
 busy=false;if(again){again=false;push()}}
 function subscribe(){if(subs)sb.removeChannel(subs);subs=sb.channel('items-'+hh).on('postgres_changes',{event:'*',schema:'public',table:'items',filter:'household=eq.'+hh},p=>{if(p.new&&p.new.id){ap(p.new);ssnap();render()}}).subscribe()}
 async function start(){S.me=mem.slot;S.sy=1;window.meLabel=()=>'👤 '+(WHO[S.me]||'Eu');E('#me').onclick=account;await pull();ready=true;await push();subscribe();render()}
-async function account(){const r=await sb.from('households').select('code').maybeSingle();modal(`<h3>👤 ${esc(WHO[S.me])}</h3><p class="mu">${esc(email)}</p><p>Código da casa: <b>${r.data?esc(r.data.code):'—'}</b></p><p class="mu">Passe este código para sua esposa criar a conta dela e escolher "Entrar com código".</p><button class="b g" onclick="SYNC.sync()">⟳ Sincronizar agora</button><button class="b d" onclick="SYNC.out()">Sair (apaga os dados deste aparelho)</button>`)}
+async function account(){const r=await sb.from('households').select('code').maybeSingle();modal(`<h3>👤 ${esc(WHO[S.me])}</h3><p class="mu">${esc(email)}</p><p>Código da casa: <b>${r.data?esc(r.data.code):'—'}</b></p><p class="mu">Passe este código para sua esposa criar a conta dela e escolher "Entrar com código".</p><button class="b g" onclick="SYNC.sync()">⟳ Sincronizar agora</button>${window.extras?extras():''}<h4>Conta</h4><button class="b d" onclick="SYNC.out()">Sair (apaga os dados deste aparelho)</button>`)}
 window.onSave=()=>{if(!ready)return;clearTimeout(tm);tm=setTimeout(push,900)};
 addEventListener('online',()=>{if(ready)push().then(pull)});
 document.addEventListener('visibilitychange',()=>{if(!document.hidden&&ready)push().then(pull)});
