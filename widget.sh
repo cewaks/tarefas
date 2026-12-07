@@ -403,6 +403,47 @@ public class WidgetService extends RemoteViewsService {
     return days;
   }
 
+  static RemoteViews render(Context c, Row r, int p, boolean dateCol) {
+      RemoteViews v = new RemoteViews(c.getPackageName(), R.layout.widget_item);
+      v.setViewVisibility(R.id.wdcol, dateCol ? View.VISIBLE : View.GONE);
+      String[] d = r.day.split("\\|", -1);
+      if (r.first) {
+        v.setTextViewText(R.id.wdow, d.length > 0 ? d[0] : "");
+        v.setTextViewText(R.id.wdnum, d.length > 1 ? d[1] : "");
+        v.setInt(R.id.wdnum, "setBackgroundResource", r.today ? R.drawable.widget_today : 0);
+        v.setTextColor(R.id.wdnum, r.today ? Color.WHITE : Color.parseColor("#1f1f1f"));
+        v.setTextColor(R.id.wdow, r.today ? Color.parseColor("#0b57d0") : Color.parseColor("#5f6368"));
+        v.setViewPadding(R.id.wroot, 0, p == 0 ? 0 : (int) (10 * c.getResources().getDisplayMetrics().density), 0, 0);
+      } else {
+        v.setTextViewText(R.id.wdow, "");
+        v.setTextViewText(R.id.wdnum, "");
+        v.setInt(R.id.wdnum, "setBackgroundResource", 0);
+        v.setViewPadding(R.id.wroot, 0, 0, 0, 0);
+      }
+      boolean light = r.kind != EMPTY && isLight(r.color);
+      v.setInt(R.id.wpbg, "setColorFilter", r.kind == EMPTY ? r.color : strong(r.color));
+      v.setTextViewText(R.id.wt, r.title);
+      v.setTextColor(R.id.wt, r.kind == EMPTY ? Color.parseColor("#5f6368") : light ? Color.parseColor("#1f1f1f") : Color.WHITE);
+      v.setTextColor(R.id.wdone, light ? Color.parseColor("#1f1f1f") : Color.WHITE);
+      v.setTextViewText(R.id.ws, r.sub);
+      v.setTextColor(R.id.ws, r.kind == EMPTY ? Color.parseColor("#5f6368") : light ? Color.parseColor("#3c3c3c") : Color.parseColor("#e6ffffff"));
+      v.setViewVisibility(R.id.ws, r.sub.isEmpty() ? View.GONE : View.VISIBLE);
+      Intent open = new Intent();
+      if (r.kind == TASK) open.putExtra("task_id", r.id);
+      if (r.kind == EVENT) { open.putExtra("ev_id", r.evId); open.putExtra("begin", r.begin); open.putExtra("end", r.end); }
+      v.setOnClickFillInIntent(R.id.wpill, open);
+      if (r.kind == TASK) {
+        v.setViewVisibility(R.id.wdone, View.VISIBLE);
+        Intent done = new Intent();
+        done.putExtra("done_id", r.id);
+        v.setOnClickFillInIntent(R.id.wdone, done);
+      } else {
+        v.setViewVisibility(R.id.wdone, View.GONE);
+      }
+      return v;
+    }
+
+
   static class Factory implements RemoteViewsService.RemoteViewsFactory {
     private final Context c;
     private List<Row> rows = new ArrayList<>();
@@ -445,46 +486,66 @@ public class WidgetService extends RemoteViewsService {
 
     @Override
     public RemoteViews getViewAt(int p) {
-      RemoteViews v = new RemoteViews(c.getPackageName(), R.layout.widget_item);
-      if (p >= rows.size()) return v;
-      Row r = rows.get(p);
-      String[] d = r.day.split("\\|", -1);
-      if (r.first) {
-        v.setTextViewText(R.id.wdow, d.length > 0 ? d[0] : "");
-        v.setTextViewText(R.id.wdnum, d.length > 1 ? d[1] : "");
-        v.setInt(R.id.wdnum, "setBackgroundResource", r.today ? R.drawable.widget_today : 0);
-        v.setTextColor(R.id.wdnum, r.today ? Color.WHITE : Color.parseColor("#1f1f1f"));
-        v.setTextColor(R.id.wdow, r.today ? Color.parseColor("#0b57d0") : Color.parseColor("#5f6368"));
-        v.setViewPadding(R.id.wroot, 0, p == 0 ? 0 : (int) (10 * c.getResources().getDisplayMetrics().density), 0, 0);
-      } else {
-        v.setTextViewText(R.id.wdow, "");
-        v.setTextViewText(R.id.wdnum, "");
-        v.setInt(R.id.wdnum, "setBackgroundResource", 0);
-        v.setViewPadding(R.id.wroot, 0, 0, 0, 0);
-      }
-      boolean light = r.kind != EMPTY && isLight(r.color);
-      v.setInt(R.id.wpbg, "setColorFilter", r.kind == EMPTY ? r.color : strong(r.color));
-      v.setTextViewText(R.id.wt, r.title);
-      v.setTextColor(R.id.wt, r.kind == EMPTY ? Color.parseColor("#5f6368") : light ? Color.parseColor("#1f1f1f") : Color.WHITE);
-      v.setTextColor(R.id.wdone, light ? Color.parseColor("#1f1f1f") : Color.WHITE);
-      v.setTextViewText(R.id.ws, r.sub);
-      v.setTextColor(R.id.ws, r.kind == EMPTY ? Color.parseColor("#5f6368") : light ? Color.parseColor("#3c3c3c") : Color.parseColor("#e6ffffff"));
-      v.setViewVisibility(R.id.ws, r.sub.isEmpty() ? View.GONE : View.VISIBLE);
-      Intent open = new Intent();
-      if (r.kind == TASK) open.putExtra("task_id", r.id);
-      if (r.kind == EVENT) { open.putExtra("ev_id", r.evId); open.putExtra("begin", r.begin); open.putExtra("end", r.end); }
-      v.setOnClickFillInIntent(R.id.wpill, open);
-      if (r.kind == TASK) {
-        v.setViewVisibility(R.id.wdone, View.VISIBLE);
-        Intent done = new Intent();
-        done.putExtra("done_id", r.id);
-        v.setOnClickFillInIntent(R.id.wdone, done);
-      } else {
-        v.setViewVisibility(R.id.wdone, View.GONE);
-      }
-      return v;
+      if (p >= rows.size()) return new RemoteViews(c.getPackageName(), R.layout.widget_item);
+      return render(c, rows.get(p), p, true);
     }
 
+    @Override public RemoteViews getLoadingView() { return null; }
+    @Override public int getViewTypeCount() { return 1; }
+    @Override public long getItemId(int p) { return p; }
+    @Override public boolean hasStableIds() { return false; }
+  }
+}
+EOF
+
+cat > $J/DayService.java <<'EOF'
+package com.tarefas.casa;
+
+import android.content.Context;
+import android.content.Intent;
+import android.graphics.Color;
+import android.widget.RemoteViews;
+import android.widget.RemoteViewsService;
+import java.text.SimpleDateFormat;
+import java.util.ArrayList;
+import java.util.Calendar;
+import java.util.List;
+import java.util.Locale;
+
+public class DayService extends RemoteViewsService {
+  @Override
+  public RemoteViewsFactory onGetViewFactory(Intent intent) {
+    return new F(getApplicationContext(), intent.getIntExtra("wid", 0));
+  }
+
+  static class F implements RemoteViewsService.RemoteViewsFactory {
+    final Context c; final int wid;
+    List<WidgetService.Row> rows = new ArrayList<>();
+    F(Context c, int wid) { this.c = c; this.wid = wid; }
+    @Override public void onCreate() {}
+    @Override public void onDestroy() {}
+    @Override
+    public void onDataSetChanged() {
+      rows = new ArrayList<>();
+      String d = c.getSharedPreferences("tarefas_widget", 0).getString("mday" + wid, "");
+      if (d.isEmpty()) return;
+      try {
+        Calendar k = Calendar.getInstance();
+        k.setTime(new SimpleDateFormat("yyyy-MM-dd", Locale.US).parse(d));
+        k.set(Calendar.HOUR_OF_DAY, 0); k.set(Calendar.MINUTE, 0); k.set(Calendar.SECOND, 0); k.set(Calendar.MILLISECOND, 0);
+        rows = WidgetService.collect(c, k, 1).get(0);
+      } catch (Exception e) {}
+      if (rows.isEmpty()) {
+        WidgetService.Row r = new WidgetService.Row();
+        r.kind = WidgetService.EMPTY; r.title = "Nada neste dia"; r.color = Color.parseColor("#e8eaed");
+        rows.add(r);
+      }
+    }
+    @Override public int getCount() { return rows.size(); }
+    @Override public RemoteViews getViewAt(int p) {
+      if (p >= rows.size()) return new RemoteViews(c.getPackageName(), R.layout.widget_item);
+      return WidgetService.render(c, rows.get(p), p, false);
+    }
     @Override public RemoteViews getLoadingView() { return null; }
     @Override public int getViewTypeCount() { return 1; }
     @Override public long getItemId(int p) { return p; }
@@ -514,6 +575,7 @@ import java.util.Locale;
 
 public class MonthWidget extends AppWidgetProvider {
   static final String NAV = "com.tarefas.casa.MONTH_NAV";
+  static final String DAY = "com.tarefas.casa.MONTH_DAY";
   static final int CHIPS = 2;
 
   @Override
@@ -529,8 +591,21 @@ public class MonthWidget extends AppWidgetProvider {
       SharedPreferences sp = c.getSharedPreferences("tarefas_widget", 0);
       int off = d == 0 ? 0 : sp.getInt("moff" + id, 0) + d;
       sp.edit().putInt("moff" + id, off).apply();
+      sp.edit().putString("mday" + id, "").apply();
+      upd(c, AppWidgetManager.getInstance(c), id);
+    } else if (DAY.equals(i.getAction())) {
+      int id = i.getIntExtra("wid", 0);
+      c.getSharedPreferences("tarefas_widget", 0).edit().putString("mday" + id, i.getStringExtra("day")).apply();
       upd(c, AppWidgetManager.getInstance(c), id);
     }
+  }
+
+  static PendingIntent dayPi(Context c, int id, int i, String day) {
+    Intent x = new Intent(c, MonthWidget.class);
+    x.setAction(DAY);
+    x.putExtra("wid", id);
+    x.putExtra("day", day);
+    return PendingIntent.getBroadcast(c, id * 100 + i + 2000, x, PendingIntent.FLAG_UPDATE_CURRENT | PendingIntent.FLAG_IMMUTABLE);
   }
 
   static void refreshAll(Context c) {
@@ -590,9 +665,7 @@ public class MonthWidget extends AppWidgetProvider {
       int more = rid(c, "mm" + i);
       if (L.size() > CHIPS) { v.setViewVisibility(more, View.VISIBLE); v.setTextViewText(more, "+" + (L.size() - CHIPS)); }
       else v.setViewVisibility(more, View.GONE);
-      Intent open = new Intent(Intent.ACTION_VIEW, Uri.parse("content://com.android.calendar/time/" + (d.getTimeInMillis() + 9 * 3600000L)));
-      open.setFlags(Intent.FLAG_ACTIVITY_NEW_TASK);
-      v.setOnClickPendingIntent(rid(c, "mc" + i), PendingIntent.getActivity(c, id * 100 + i + 1000, open, PendingIntent.FLAG_UPDATE_CURRENT | PendingIntent.FLAG_IMMUTABLE));
+      v.setOnClickPendingIntent(rid(c, "mc" + i), dayPi(c, id, i, WidgetService.ymd(d)));
     }
     // 6ª semana só se o mês precisar
     Calendar w6 = (Calendar) start.clone(); w6.add(Calendar.DAY_OF_MONTH, 35);
@@ -605,7 +678,29 @@ public class MonthWidget extends AppWidgetProvider {
     quick.setFlags(Intent.FLAG_ACTIVITY_NEW_TASK | Intent.FLAG_ACTIVITY_CLEAR_TOP);
     quick.putExtra("quick", "1");
     v.setOnClickPendingIntent(R.id.madd, PendingIntent.getActivity(c, 3, quick, PendingIntent.FLAG_UPDATE_CURRENT | PendingIntent.FLAG_IMMUTABLE));
+    // Modo dia: lista do dia escolhido (eventos + tarefas) no próprio widget
+    String sel = c.getSharedPreferences("tarefas_widget", 0).getString("mday" + id, "");
+    boolean dayMode = !sel.isEmpty();
+    v.setViewVisibility(R.id.mgrid, dayMode ? View.GONE : View.VISIBLE);
+    v.setViewVisibility(R.id.mdaybox, dayMode ? View.VISIBLE : View.GONE);
+    v.setViewVisibility(R.id.mprev, dayMode ? View.GONE : View.VISIBLE);
+    v.setViewVisibility(R.id.mnext, dayMode ? View.GONE : View.VISIBLE);
+    v.setViewVisibility(R.id.mback, dayMode ? View.VISIBLE : View.GONE);
+    v.setOnClickPendingIntent(R.id.mback, nav(c, id, 0));
+    if (dayMode) {
+      try {
+        java.util.Date dd = new SimpleDateFormat("yyyy-MM-dd", Locale.US).parse(sel);
+        String t = new SimpleDateFormat("EEEE, d 'de' MMMM", br).format(dd);
+        v.setTextViewText(R.id.mtitle, t.substring(0, 1).toUpperCase() + t.substring(1));
+      } catch (Exception e) {}
+      Intent svc = new Intent(c, DayService.class);
+      svc.putExtra("wid", id);
+      svc.setData(Uri.parse("tarefas://day/" + id));
+      v.setRemoteAdapter(R.id.mdlist, svc);
+      v.setPendingIntentTemplate(R.id.mdlist, PendingIntent.getActivity(c, 4000 + id, new Intent(c, WidgetClickActivity.class), PendingIntent.FLAG_UPDATE_CURRENT | PendingIntent.FLAG_MUTABLE));
+    }
     m.updateAppWidget(id, v);
+    if (dayMode) m.notifyAppWidgetViewDataChanged(id, R.id.mdlist);
   }
 }
 EOF
@@ -674,6 +769,7 @@ cat > $R/layout/widget_item.xml <<'EOF'
     android:layout_height="wrap_content"
     android:orientation="horizontal">
     <LinearLayout
+        android:id="@+id/wdcol"
         android:layout_width="44dp"
         android:layout_height="wrap_content"
         android:orientation="vertical"
@@ -786,11 +882,16 @@ cat > $R/layout/widget_month.xml <<'EOF'
 <?xml version="1.0" encoding="utf-8"?>
 <LinearLayout xmlns:android="http://schemas.android.com/apk/res/android" android:layout_width="match_parent" android:layout_height="match_parent" android:orientation="vertical" android:background="@drawable/widget_bg" android:paddingStart="8dp" android:paddingEnd="8dp" android:paddingTop="10dp" android:paddingBottom="8dp">
 <LinearLayout android:layout_width="match_parent" android:layout_height="wrap_content" android:orientation="horizontal" android:gravity="center_vertical" android:paddingStart="6dp" android:paddingBottom="4dp">
+<TextView android:id="@+id/mback" android:layout_width="34dp" android:layout_height="34dp" android:gravity="center" android:text="←" android:textColor="#444746" android:textSize="20sp" android:visibility="gone" />
 <TextView android:id="@+id/mtitle" android:layout_width="0dp" android:layout_height="wrap_content" android:layout_weight="1" android:textColor="#1f1f1f" android:textSize="17sp" android:fontFamily="sans-serif-medium" />
 <TextView android:id="@+id/mprev" android:layout_width="36dp" android:layout_height="36dp" android:gravity="center" android:text="‹" android:textColor="#444746" android:textSize="24sp" />
 <TextView android:id="@+id/mnext" android:layout_width="36dp" android:layout_height="36dp" android:gravity="center" android:text="›" android:textColor="#444746" android:textSize="24sp" />
 <TextView android:id="@+id/madd" android:layout_width="34dp" android:layout_height="34dp" android:layout_marginStart="4dp" android:gravity="center" android:text="+" android:textColor="#ffffff" android:textSize="20sp" android:background="@drawable/widget_add" />
 </LinearLayout>
+<LinearLayout android:id="@+id/mdaybox" android:layout_width="match_parent" android:layout_height="0dp" android:layout_weight="1" android:orientation="vertical" android:visibility="gone">
+<ListView android:id="@+id/mdlist" android:layout_width="match_parent" android:layout_height="match_parent" android:divider="@null" android:dividerHeight="0dp" android:scrollbars="none" />
+</LinearLayout>
+<LinearLayout android:id="@+id/mgrid" android:layout_width="match_parent" android:layout_height="0dp" android:layout_weight="1" android:orientation="vertical">
 <LinearLayout android:layout_width="match_parent" android:layout_height="wrap_content" android:orientation="horizontal" android:paddingBottom="2dp">
 <TextView android:layout_width="0dp" android:layout_height="wrap_content" android:layout_weight="1" android:gravity="center" android:text="D" android:textColor="#5f6368" android:textSize="11sp" />
 <TextView android:layout_width="0dp" android:layout_height="wrap_content" android:layout_weight="1" android:gravity="center" android:text="S" android:textColor="#5f6368" android:textSize="11sp" />
@@ -1065,6 +1166,7 @@ cat > $R/layout/widget_month.xml <<'EOF'
 </LinearLayout>
 </LinearLayout>
 </LinearLayout>
+</LinearLayout>
 EOF
 
 cat > $R/xml/widget_month_info.xml <<'EOF'
@@ -1127,7 +1229,7 @@ M=android/app/src/main/AndroidManifest.xml
 # ler a agenda do celular (todos os calendários sincronizados)
 sed -i 's#<application#<uses-permission android:name="android.permission.READ_CALENDAR"/><application#' $M
 # widget, serviço e atividade de clique
-sed -i 's#</application>#<receiver android:name=".TarefasWidget" android:exported="true" android:label="Tarefas · Agenda"><intent-filter><action android:name="android.appwidget.action.APPWIDGET_UPDATE"/></intent-filter><meta-data android:name="android.appwidget.provider" android:resource="@xml/widget_info"/></receiver><service android:name=".WidgetService" android:permission="android.permission.BIND_REMOTEVIEWS" android:exported="false"/><receiver android:name=".MonthWidget" android:exported="true" android:label="Tarefas · Mês"><intent-filter><action android:name="android.appwidget.action.APPWIDGET_UPDATE"/></intent-filter><meta-data android:name="android.appwidget.provider" android:resource="@xml/widget_month_info"/></receiver><activity android:name=".WidgetClickActivity" android:theme="@android:style/Theme.NoDisplay" android:excludeFromRecents="true" android:exported="false"/></application>#' $M
+sed -i 's#</application>#<receiver android:name=".TarefasWidget" android:exported="true" android:label="Tarefas · Agenda"><intent-filter><action android:name="android.appwidget.action.APPWIDGET_UPDATE"/></intent-filter><meta-data android:name="android.appwidget.provider" android:resource="@xml/widget_info"/></receiver><service android:name=".WidgetService" android:permission="android.permission.BIND_REMOTEVIEWS" android:exported="false"/><service android:name=".DayService" android:permission="android.permission.BIND_REMOTEVIEWS" android:exported="false"/><receiver android:name=".MonthWidget" android:exported="true" android:label="Tarefas · Mês"><intent-filter><action android:name="android.appwidget.action.APPWIDGET_UPDATE"/></intent-filter><meta-data android:name="android.appwidget.provider" android:resource="@xml/widget_month_info"/></receiver><activity android:name=".WidgetClickActivity" android:theme="@android:style/Theme.NoDisplay" android:excludeFromRecents="true" android:exported="false"/></application>#' $M
 # atalho do ícone (pressionar e segurar o ícone do app)
 perl -0pi -e 's#</intent-filter>#</intent-filter><meta-data android:name="android.app.shortcuts" android:resource="\@xml/shortcuts"/>#' $M
 grep -q "TarefasWidget" $M
