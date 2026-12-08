@@ -25,6 +25,19 @@ document.addEventListener('click', async e => {
   const g = (await store.get('g')) || {}; delete g[k]; await store.set('g', g);
   try { await gToken(k, true); toast(CFG.accounts[k].label + ' conectada'); await store.set('cache', null) }
   catch (err) { toast('Não conectou: ' + err.message) }
-  show();
+  show(); showCals();
+});
+  async function showCals() {
+  const [tp, tw] = await Promise.all([gToken('pessoal', false), gToken('trabalho', false)]);
+  const all = await calendarListAll(tp, tw);
+  if (!all.length) return;
+  const sel = (await store.get('calSel')) || {};
+  $('#cals').innerHTML = all.map(c => `<label class="row" style="color:var(--tx);align-items:center"><input type="checkbox" data-cal="${esc(c.id)}" style="width:auto" ${(sel[c.id] !== undefined ? sel[c.id] : calDefault(c)) ? 'checked' : ''}><span style="width:12px;height:12px;border-radius:3px;background:${esc(c.color)};flex:none"></span><span class="bx"><span class="t">${esc(c.label)}</span><span class="s"> · ${c.acct === 'trabalho' ? 'Trabalho' : 'Pessoal'}</span></span></label>`).join('');
+}
+document.addEventListener('change', async e => {
+  const cb = e.target.closest('[data-cal]'); if (!cb) return;
+  const sel = (await store.get('calSel')) || {}; sel[cb.dataset.cal] = cb.checked; await store.set('calSel', sel); await store.set('cache', null);
+  toast(cb.checked ? 'Calendário incluído' : 'Calendário escondido');
 });
 show();
+showCals();

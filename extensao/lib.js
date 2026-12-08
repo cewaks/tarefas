@@ -173,7 +173,59 @@ async function gGet(url, token) {
   if (!r.ok) { const e = new Error('Google ' + r.status); e.status = r.status; throw e }
   return r.json();
 }
+// Todos os calendários das duas contas (para escolher na ⚙️ e para ler os eventos)
+async function calendarListAll(tokP, tokW) {
+  const out = [];
+  for (const [acct, tok] of [['trabalho', tokW], ['pessoal', tokP]]) {
+    if (!tok) continue;
+    try {
+      const L = await gGet('https://www.googleapis.com/calendar/v3/users/me/calendarList?maxResults=250', tok);
+      (L.items || []).forEach(it => {
+        if (out.some(c => c.id === it.id)) return; // mesmo calendário nas duas contas: fica o do trabalho (vê os nomes)
+        const known = CFG.calendars.find(c => c.id === it.id);
+        out.push({ id: it.id, acct, label: known ? known.label : (it.summaryOverride || it.summary || it.id), color: known ? known.color : (it.backgroundColor || '#5b7fa6') });
+      });
+    } catch (e) { }
+  }
+  return out;
+}
+const calDefault = c => CFG.calendars.some(x => x.id === c.id) || /dealer/i.test(c.label);
+
 async function loadEvents(tokP, tokW, from, to) {
+  const sel = (await store.get('calSel')) || {};
+  const all = await calendarListAll(tokP, tokW);
+  if (all.length) {
+    const out = [], errs = [];
+    for (const c of all.filter(c => sel[c.id] !== undefined ? sel[c.id] : calDefault(c))) {
+      const tok = c.acct === 'trabalho' ? tokW : tokP;
+      try {
+        const u = 'https://www.googleapis.com/calendar/v3/calendars/' + encodeURIComponent(c.id) +
+          '/events?singleEvents=true&orderBy=startTime&maxResults=100&timeMin=' + encodeURIComponent(new Date(from + 'T00:00').toISOString()) +
+          '&timeMax=' + encodeURIComponent(new Date(to + 'T00:00').toISOString());
+        const j = await gGet(u, tok);
+        const cal = { id: c.id, label: c.label, color: c.color, work: c.acct === 'trabalho' };
+        (j.items || []).forEach(e => pushEvent(out, e, cal, from, to));
+      } catch (e) { errs.push(c.label) }
+    }
+    return { events: out, errs };
+  }
+  return loadEventsOld(tokP, tokW, from, to);
+}
+function pushEvent(out, e, c, from, to) {
+  if (e.status === 'cancelled') return;
+  if ((e.attendees || []).some(a => a.self && a.responseStatus === 'declined')) return;
+  const allDay = !!(e.start && e.start.date);
+  const sd = allDay ? e.start.date : ymd(new Date(e.start.dateTime));
+  const ed = allDay ? ad(e.end.date, -1) : ymd(new Date(e.end.dateTime));
+  for (let d = sd; d <= ed && d < to; d = ad(d, 1)) {
+    if (d < from) continue;
+    const tm = allDay || d !== sd ? '' : new Date(e.start.dateTime).toTimeString().slice(0, 5);
+    const au = c.work ? CFG.accounts.trabalho.email : CFG.accounts.pessoal.email, wa = u => u ? u + (u.includes('?') ? '&' : '?') + 'authuser=' + encodeURIComponent(au) : '';
+    out.push({ kind: 'ev', day: d, tm, t: e.summary || '(sem título)', cal: c, link: wa(e.htmlLink), meet: wa(e.hangoutLink || '') });
+  }
+}
+
+async function loadEventsOld(tokP, tokW, from, to) {
   const out = [], errs = [], cals = CFG.calendars.slice();
   if (tokW) {
     try {
