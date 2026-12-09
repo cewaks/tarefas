@@ -223,8 +223,8 @@ function isN(){return!!(window.Capacitor&&Capacitor.isNativePlatform&&Capacitor.
 var nsT;
 function schedN(){if(!isN())return;const LN=Capacitor.Plugins&&Capacitor.Plugins.LocalNotifications;if(!LN)return;clearTimeout(nsT);
 nsT=setTimeout(async()=>{try{let p=await LN.checkPermissions();if(p.display==='prompt'||p.display==='prompt-with-rationale')p=await LN.requestPermissions();if(p.display!=='granted')return;
-await LN.registerActionTypes({types:[{id:'TAREFA',actions:[{id:'done',title:'Feito'},{id:'later',title:'Mais tarde'},{id:'more',title:'Adiar…'}]}]});const pd=await LN.getPending();const old=pd.notifications.filter(x=>x.id!==999999);if(old.length)await LN.cancel({notifications:old});
-const L=[],n=Date.now(),at=(d,h,m)=>{const x=new Date(d+'T12:00');x.setHours(h,m,0,0);return x},add=(w,ti,b,x)=>{if(w.getTime()>n+5000)L.push({title:ti,body:b||'',actionTypeId:x&&x.id?'TAREFA':undefined,extra:x,schedule:{at:w,allowWhileIdle:true}})};
+await LN.registerActionTypes({types:[{id:'TAREFA',actions:[{id:'done',title:'Feito'},{id:'later',title:'Mais tarde'},{id:'more',title:'Adiar…'}]}]});const pd=await LN.getPending();
+const L=[],n=Date.now(),at=(d,h,m)=>{const x=new Date(d+'T12:00');x.setHours(h,m,0,0);return x},add=(w,ti,b,x)=>{if(w.getTime()>n+5000)L.push({key:((x&&(x.id||x.k))||ti)+'|'+w.getTime(),title:ti,body:b||'',actionTypeId:x&&x.id?'TAREFA':undefined,extra:x,schedule:{at:w,allowWhileIdle:true}})};
 S.tasks.filter(t=>t.st!=='feito'&&t.st!=='ideia'&&!t.lt&&t.due&&t.tm&&(!t.priv||t.c===S.me)).forEach(t=>{const q=t.tm.split(':');add(at(t.due,+q[0],+q[1]),t.t,t.st==='aguardando'?'📞 Cobrar '+(t.wn||''):(t.next||''),{id:t.id})});
 const Ls=S.tasks.filter(t=>t.st!=='feito'&&t.st!=='ideia'&&!t.lt&&(!t.priv||t.c===S.me)),pl=(n,a,b)=>n+' '+(n===1?a:b);
 for(let i=0;i<7;i++){const d=ad(td(),i),p=[],a=Ls.filter(t=>t.due===d).length,o=i?0:Ls.filter(t=>t.due&&t.due<d).length,r=RV().filter(q=>sch(q,d)).length;
@@ -233,7 +233,11 @@ if(S.ns.sum&&p.length){const q=S.ns.hs.split(':');add(at(d,+q[0],+q[1]),i?'☀�
 if(S.ns.fd){const q=S.ns.hf.split(':'),m=Ls.filter(t=>t.due===ad(d,1)).length;add(at(d,+q[0],+q[1]),'🌙 Fechar o dia','Veja o que passa para amanhã'+(m?' ('+pl(m,'tarefa','tarefas')+' já marcadas)':''),{k:'fd'})}
 if(S.ns.rev&&new Date(d+'T12:00').getDay()===0){const q=S.ns.hr.split(':');add(at(d,+q[0],+q[1]),'🗓 Revisão semanal','Veja o que atrasou e o que está parado',{k:'rev'})}}
 L.sort((a,b)=>a.schedule.at-b.schedule.at);
-await LN.schedule({notifications:L.slice(0,150).map((x,i)=>({...x,id:i+1}))})}catch(e){}},1500)}
+// id fixo por lembrete (tarefa + horário): reagendar não reaproveita ids de notificações já exibidas, então elas não somem da tela
+const hid=s=>{let h=0;for(let i=0;i<s.length;i++)h=(h*31+s.charCodeAt(i))|0;h=Math.abs(h)%2000000000+1;return h===999999?1000000:h},N=new Map();
+L.slice(0,150).forEach(({key,...x})=>{let id=hid(key);while(N.has(id))id++;N.set(id,{...x,id})});
+const fut=x=>{const a=x.schedule&&x.schedule.at;return!a||new Date(a).getTime()>Date.now()},old=pd.notifications.filter(x=>x.id!==999999&&!N.has(x.id)&&fut(x));
+if(old.length)await LN.cancel({notifications:old.map(x=>({id:x.id}))});if(N.size)await LN.schedule({notifications:[...N.values()]})}catch(e){}},1500)}
 function snz(id){const t=T(id);if(!t)return;const w=new Date(Date.now()+3*36e5);t.due=ymd(w);t.tm=String(w.getHours()).padStart(2,'0')+':'+String(w.getMinutes()).padStart(2,'0');lg(t,'Adiada para '+t.due+' '+t.tm);render();toast('Adiada para '+fm(t.due)+' às '+t.tm)}
 function lnL(){if(!isN())return;const LN=Capacitor.Plugins&&Capacitor.Plugins.LocalNotifications;if(!LN)return;
 LN.addListener('localNotificationActionPerformed',e=>{const x=(e.notification&&e.notification.extra)||{},a=e.actionId;
