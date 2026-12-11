@@ -15,7 +15,7 @@ create table members(
 create table items(
   household uuid not null references households on delete cascade,
   id text not null,
-  kind text not null check (kind in ('task','rot')),
+  kind text not null check (kind in ('task','rot','note')),
   owner uuid not null references auth.users,
   priv boolean not null default false,
   deleted boolean not null default false,
@@ -61,3 +61,7 @@ begin
 end $$;
 
 alter publication supabase_realtime add table public.items;
+
+-- Lembretes (dez/2026). Se a sua base já existia antes disso, rode só estas duas linhas:
+-- alter table items drop constraint items_kind_check;
+-- alter table items add constraint items_kind_check check (kind in ('task','rot','note'));

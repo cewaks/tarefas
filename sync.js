@@ -15,8 +15,8 @@ function onb(m){ov(`<h2>Quase lá</h2><label>Seu nome<input id="sn" placeholder=
 async function si(){const em=E('#se').value.trim(),pw=E('#sp').value;if(!em||!pw)return msg('Preencha o e-mail e a senha.');const{error}=await sb.auth.signInWithPassword({email:em,password:pw});if(error)return msg(tr(error.message));boot()}
 async function su(){const em=E('#se').value.trim(),pw=E('#sp').value;if(!em||!pw)return msg('Preencha o e-mail e a senha.');const{data,error}=await sb.auth.signUp({email:em,password:pw});if(error)return msg(tr(error.message));if(!data.session)return msg('Conta criada. Confirme pelo e-mail e depois toque em Entrar (ou desligue "Confirm email" no Supabase).');boot()}
 async function cr(){const n=E('#sn').value.trim();if(!n)return msg('Digite seu nome');const{error}=await sb.rpc('create_household',{nick:n});if(error)return msg(error.message);boot()}
-async function jn(){const n=E('#sn').value.trim(),c=E('#sc').value.trim();if(!n||!c)return msg('Digite seu nome e o código');const{error}=await sb.rpc('join_household',{invite:c,nick:n});if(error)return msg(error.message);S.tasks=[];S.rot=[];snap={};ssnap();boot()}
-async function out(){try{await sb.auth.signOut()}catch(e){}ready=false;if(subs){sb.removeChannel(subs);subs=null}S.tasks=[];S.rot=[];S.sy=0;S.me='eu';snap={};ssnap();try{localStorage.removeItem('tf1mem')}catch(e){}save();cl();render();login()}
+async function jn(){const n=E('#sn').value.trim(),c=E('#sc').value.trim();if(!n||!c)return msg('Digite seu nome e o código');const{error}=await sb.rpc('join_household',{invite:c,nick:n});if(error)return msg(error.message);S.tasks=[];S.rot=[];S.notes=[];snap={};ssnap();boot()}
+async function out(){try{await sb.auth.signOut()}catch(e){}ready=false;if(subs){sb.removeChannel(subs);subs=null}S.tasks=[];S.rot=[];S.notes=[];S.sy=0;S.me='eu';snap={};ssnap();try{localStorage.removeItem('tf1mem')}catch(e){}save();cl();render();login()}
 function cache(){try{return JSON.parse(localStorage.getItem('tf1mem'))}catch(e){return null}}
 async function boot(){const{data:{session}}=await sb.auth.getSession();if(!session){login();return}uid=session.user.id;email=session.user.email;
 const r=await sb.from('members').select('*').eq('user_id',uid).maybeSingle();
@@ -25,20 +25,20 @@ if(!r.data){onb();return}mem=r.data;hh=mem.household;
 const n=await sb.from('members').select('slot,name');(n.data||[]).forEach(x=>{if(x.name)WHO[x.slot]=x.name});
 try{localStorage.setItem('tf1mem',JSON.stringify({mem,who:{eu:WHO.eu,ela:WHO.ela}}))}catch(e){}
 ovx();start()}
-function ap(row){const k=row.kind+':'+row.id,arr=row.kind==='task'?S.tasks:S.rot,i=arr.findIndex(x=>x.id===row.id);
+function ap(row){const k=row.kind+':'+row.id;if(row.kind==='note')S.notes=S.notes||[];const arr=row.kind==='task'?S.tasks:row.kind==='note'?S.notes:S.rot,i=arr.findIndex(x=>x.id===row.id);
 if(row.deleted){if(i>=0)arr.splice(i,1);delete snap[k];return}
 const d=row.data;d.id=row.id;
 if(i>=0){if(snap[k]!==undefined&&cj(arr[i])!==snap[k])return;arr[i]=d}else arr.push(d);
 snap[k]=cj(d)}
 async function pull(){const r=await sb.from('items').select('*').eq('household',hh);if(r.error)return;r.data.forEach(ap);if(window.afterPull)window.afterPull();ssnap();render()}
 async function push(){if(!ready)return;if(busy){again=true;return}busy=true;
-try{const cur={};S.tasks.forEach(t=>cur['task:'+t.id]=t);S.rot.forEach(r=>cur['rot:'+r.id]=r);const ins=[];
+try{const cur={};S.tasks.forEach(t=>cur['task:'+t.id]=t);S.rot.forEach(r=>cur['rot:'+r.id]=r);(S.notes||[]).forEach(n=>cur['note:'+n.id]=n);const ins=[];
 for(const k in cur){const o=cur[k],c=cj(o);if(snap[k]===c)continue;const p=k.indexOf(':'),kind=k.slice(0,p),id=k.slice(p+1);
 if(snap[k]===undefined)ins.push({k,c,row:{household:hh,id,kind,owner:uid,priv:!!o.priv,data:o}});
 else{const r=await sb.from('items').update({priv:!!o.priv,data:o,deleted:false,updated_at:now()}).eq('household',hh).eq('id',id);if(!r.error)snap[k]=c}}
-if(ins.length){const r=await sb.from('items').insert(ins.map(x=>x.row));
-if(!r.error)ins.forEach(x=>snap[x.k]=x.c);
-else for(const x of ins){const u=await sb.from('items').update({priv:x.row.priv,data:x.row.data,deleted:false,updated_at:now()}).eq('household',hh).eq('id',x.row.id);if(!u.error)snap[x.k]=x.c}}
+for(const kd of ['task','rot','note']){const g=ins.filter(x=>x.row.kind===kd);if(!g.length)continue;const r=await sb.from('items').insert(g.map(x=>x.row));
+if(!r.error)g.forEach(x=>snap[x.k]=x.c);
+else for(const x of g){const u=await sb.from('items').update({priv:x.row.priv,data:x.row.data,deleted:false,updated_at:now()}).eq('household',hh).eq('id',x.row.id).select('id');if(!u.error&&u.data&&u.data.length)snap[x.k]=x.c}}
 for(const k of Object.keys(snap)){if(cur[k])continue;const id=k.slice(k.indexOf(':')+1);const r=await sb.from('items').update({deleted:true,updated_at:now()}).eq('household',hh).eq('id',id);if(!r.error)delete snap[k]}
 ssnap()}catch(e){}
 busy=false;if(again){again=false;push()}}
