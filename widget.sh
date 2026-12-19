@@ -9,10 +9,15 @@ cat > $J/MainActivity.java <<'EOF'
 package com.tarefas.casa;
 
 import android.Manifest;
+import android.content.Context;
 import android.content.Intent;
 import android.content.pm.PackageManager;
 import android.os.Build;
 import android.os.Bundle;
+import android.app.StatusBarManager;
+import android.content.ComponentName;
+import android.content.SharedPreferences;
+import android.graphics.drawable.Icon;
 import com.getcapacitor.BridgeActivity;
 
 public class MainActivity extends BridgeActivity {
@@ -21,9 +26,21 @@ public class MainActivity extends BridgeActivity {
     registerPlugin(WidgetBridgePlugin.class);
     super.onCreate(savedInstanceState);
     handle(getIntent());
+    offerTile();
     if (Build.VERSION.SDK_INT >= 23 && checkSelfPermission(Manifest.permission.READ_CALENDAR) != PackageManager.PERMISSION_GRANTED) {
       requestPermissions(new String[]{Manifest.permission.READ_CALENDAR}, 77);
     }
+  }
+
+  private void offerTile() {
+    if (Build.VERSION.SDK_INT < 33) return;
+    SharedPreferences sp = getSharedPreferences("tarefas_widget", 0);
+    if (sp.getBoolean("tile_offered", false)) return;
+    sp.edit().putBoolean("tile_offered", true).apply();
+    try {
+      StatusBarManager sb = (StatusBarManager) getSystemService(Context.STATUS_BAR_SERVICE);
+      sb.requestAddTileService(new ComponentName(this, QuickTileService.class), "Anotar", Icon.createWithResource(this, R.drawable.ic_tile), getMainExecutor(), r -> {});
+    } catch (Exception e) {}
   }
 
   @Override
@@ -55,6 +72,45 @@ public class MainActivity extends BridgeActivity {
     }
   }
 }
+EOF
+
+cat > $J/QuickTileService.java <<'EOF'
+package com.tarefas.casa;
+
+import android.app.PendingIntent;
+import android.content.Intent;
+import android.os.Build;
+import android.service.quicksettings.Tile;
+import android.service.quicksettings.TileService;
+
+public class QuickTileService extends TileService {
+  @Override
+  public void onStartListening() {
+    Tile t = getQsTile();
+    if (t == null) return;
+    t.setState(Tile.STATE_INACTIVE);
+    t.updateTile();
+  }
+
+  @Override
+  public void onClick() {
+    Intent i = new Intent(this, MainActivity.class);
+    i.setFlags(Intent.FLAG_ACTIVITY_NEW_TASK | Intent.FLAG_ACTIVITY_CLEAR_TOP);
+    i.putExtra("quick", "1");
+    if (Build.VERSION.SDK_INT >= 34) {
+      startActivityAndCollapse(PendingIntent.getActivity(this, 4, i, PendingIntent.FLAG_UPDATE_CURRENT | PendingIntent.FLAG_IMMUTABLE));
+    } else {
+      startActivityAndCollapse(i);
+    }
+  }
+}
+EOF
+
+cat > $R/drawable/ic_tile.xml <<'EOF'
+<?xml version="1.0" encoding="utf-8"?>
+<vector xmlns:android="http://schemas.android.com/apk/res/android" android:width="24dp" android:height="24dp" android:viewportWidth="24" android:viewportHeight="24">
+    <path android:fillColor="#FFFFFFFF" android:pathData="M19,13h-6v6h-2v-6H5v-2h6V5h2v6h6v2z" />
+</vector>
 EOF
 
 cat > $J/WidgetBridgePlugin.java <<'EOF'
@@ -117,6 +173,12 @@ public class WidgetBridgePlugin extends Plugin {
     Context c = getContext();
     c.getSharedPreferences(PREFS, 0).edit().putString("data", json).apply();
     refresh(c);
+    call.resolve();
+  }
+
+  @PluginMethod
+  public void minimize(PluginCall call) {
+    getActivity().moveTaskToBack(true);
     call.resolve();
   }
 
@@ -1222,6 +1284,7 @@ cat > $R/values/widget_strings.xml <<'EOF'
     <string name="widget_month_desc">Mês com eventos e tarefas</string>
     <string name="sc_add">Anotar</string>
     <string name="sc_add_long">Anotar nova tarefa</string>
+    <string name="tile_label">Anotar</string>
 </resources>
 EOF
 
@@ -1229,11 +1292,12 @@ M=android/app/src/main/AndroidManifest.xml
 # ler a agenda do celular (todos os calendários sincronizados)
 sed -i 's#<application#<uses-permission android:name="android.permission.READ_CALENDAR"/><application#' $M
 # widget, serviço e atividade de clique
-sed -i 's#</application>#<receiver android:name=".TarefasWidget" android:exported="true" android:label="Tarefas · Agenda"><intent-filter><action android:name="android.appwidget.action.APPWIDGET_UPDATE"/></intent-filter><meta-data android:name="android.appwidget.provider" android:resource="@xml/widget_info"/></receiver><service android:name=".WidgetService" android:permission="android.permission.BIND_REMOTEVIEWS" android:exported="false"/><service android:name=".DayService" android:permission="android.permission.BIND_REMOTEVIEWS" android:exported="false"/><receiver android:name=".MonthWidget" android:exported="true" android:label="Tarefas · Mês"><intent-filter><action android:name="android.appwidget.action.APPWIDGET_UPDATE"/></intent-filter><meta-data android:name="android.appwidget.provider" android:resource="@xml/widget_month_info"/></receiver><activity android:name=".WidgetClickActivity" android:theme="@android:style/Theme.NoDisplay" android:excludeFromRecents="true" android:exported="false"/></application>#' $M
+sed -i 's#</application>#<receiver android:name=".TarefasWidget" android:exported="true" android:label="Tarefas · Agenda"><intent-filter><action android:name="android.appwidget.action.APPWIDGET_UPDATE"/></intent-filter><meta-data android:name="android.appwidget.provider" android:resource="@xml/widget_info"/></receiver><service android:name=".WidgetService" android:permission="android.permission.BIND_REMOTEVIEWS" android:exported="false"/><service android:name=".DayService" android:permission="android.permission.BIND_REMOTEVIEWS" android:exported="false"/><receiver android:name=".MonthWidget" android:exported="true" android:label="Tarefas · Mês"><intent-filter><action android:name="android.appwidget.action.APPWIDGET_UPDATE"/></intent-filter><meta-data android:name="android.appwidget.provider" android:resource="@xml/widget_month_info"/></receiver><service android:name=".QuickTileService" android:exported="true" android:label="@string/tile_label" android:icon="@drawable/ic_tile" android:permission="android.permission.BIND_QUICK_SETTINGS_TILE"><intent-filter><action android:name="android.service.quicksettings.action.QS_TILE"/></intent-filter></service><activity android:name=".WidgetClickActivity" android:theme="@android:style/Theme.NoDisplay" android:excludeFromRecents="true" android:exported="false"/></application>#' $M
 # atalho do ícone (pressionar e segurar o ícone do app)
 perl -0pi -e 's#</intent-filter>#</intent-filter><meta-data android:name="android.app.shortcuts" android:resource="\@xml/shortcuts"/>#' $M
 grep -q "TarefasWidget" $M
 grep -q "android.app.shortcuts" $M
 grep -q "READ_CALENDAR" $M
 grep -q "MonthWidget" $M
+grep -q "QuickTileService" $M
 echo "Widget, atalho e botão Feito criados"
