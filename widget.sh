@@ -416,7 +416,7 @@ public class WidgetService extends RemoteViewsService {
         ContentUris.appendId(b, t1 + 86400000L);
         String[] proj = {CalendarContract.Instances.EVENT_ID, CalendarContract.Instances.TITLE, CalendarContract.Instances.BEGIN,
             CalendarContract.Instances.END, CalendarContract.Instances.ALL_DAY, CalendarContract.Instances.CALENDAR_COLOR,
-            CalendarContract.Instances.SELF_ATTENDEE_STATUS, CalendarContract.Instances.STATUS, CalendarContract.Instances.CALENDAR_ID};
+            CalendarContract.Instances.SELF_ATTENDEE_STATUS, CalendarContract.Instances.STATUS, CalendarContract.Instances.CALENDAR_ID, CalendarContract.Instances.CALENDAR_DISPLAY_NAME};
         cur = c.getContentResolver().query(b.build(), proj, null, null, CalendarContract.Instances.BEGIN + " ASC");
         SimpleDateFormat utc = new SimpleDateFormat("yyyy-MM-dd", Locale.US);
         utc.setTimeZone(TimeZone.getTimeZone("UTC"));
@@ -431,6 +431,8 @@ public class WidgetService extends RemoteViewsService {
             boolean all = cur.getInt(4) == 1;
             String title = cur.getString(1);
             int col = cur.getInt(5) | 0xFF000000;
+            String cn = cur.getString(9);
+            if (cn != null && cn.toLowerCase(Locale.ROOT).contains("worthy")) col = 0xFF0047AB;
             String sdU = utc.format(new java.util.Date(be)), edU = utc.format(new java.util.Date(Math.max(be, en - 1)));
             for (int i = 0; i < n; i++) {
               String d = keys.get(i);
