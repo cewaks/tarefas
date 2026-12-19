@@ -432,7 +432,7 @@ public class WidgetService extends RemoteViewsService {
             String title = cur.getString(1);
             int col = cur.getInt(5) | 0xFF000000;
             String cn = cur.getString(9);
-            if (cn != null && cn.toLowerCase(Locale.ROOT).contains("worthy")) col = 0xFF0047AB;
+            if (cn != null && cn.toLowerCase(Locale.ROOT).contains("worthy")) col = 0xFF039BE5;
             String sdU = utc.format(new java.util.Date(be)), edU = utc.format(new java.util.Date(Math.max(be, en - 1)));
             for (int i = 0; i < n; i++) {
               String d = keys.get(i);
