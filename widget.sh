@@ -415,7 +415,7 @@ public class WidgetService extends RemoteViewsService {
         ContentUris.appendId(b, t0 - 86400000L);
         ContentUris.appendId(b, t1 + 86400000L);
         String[] proj = {CalendarContract.Instances.EVENT_ID, CalendarContract.Instances.TITLE, CalendarContract.Instances.BEGIN,
-            CalendarContract.Instances.END, CalendarContract.Instances.ALL_DAY, CalendarContract.Instances.DISPLAY_COLOR,
+            CalendarContract.Instances.END, CalendarContract.Instances.ALL_DAY, CalendarContract.Instances.CALENDAR_COLOR,
             CalendarContract.Instances.SELF_ATTENDEE_STATUS, CalendarContract.Instances.STATUS, CalendarContract.Instances.CALENDAR_ID};
         cur = c.getContentResolver().query(b.build(), proj, null, null, CalendarContract.Instances.BEGIN + " ASC");
         SimpleDateFormat utc = new SimpleDateFormat("yyyy-MM-dd", Locale.US);
