@@ -193,6 +193,7 @@ public class WidgetBridgePlugin extends Plugin {
         if (r.kind != WidgetService.EVENT) continue;
         JSObject e = new JSObject();
         e.put("title", r.title);
+        e.put("evId", r.evId);
         e.put("begin", r.begin);
         e.put("end", r.end);
         e.put("allDay", r.sort == 0 || "o dia todo".equals(r.sub));
@@ -202,6 +203,18 @@ public class WidgetBridgePlugin extends Plugin {
     } catch (Exception e) {}
     o.put("events", arr);
     call.resolve(o);
+  }
+
+  @PluginMethod
+  public void openEvent(PluginCall call) {
+    try {
+      Intent i = new Intent(Intent.ACTION_VIEW, android.content.ContentUris.withAppendedId(android.provider.CalendarContract.Events.CONTENT_URI, call.getLong("evId")));
+      i.putExtra(android.provider.CalendarContract.EXTRA_EVENT_BEGIN_TIME, call.getLong("begin"));
+      i.putExtra(android.provider.CalendarContract.EXTRA_EVENT_END_TIME, call.getLong("end"));
+      i.addFlags(Intent.FLAG_ACTIVITY_NEW_TASK);
+      getContext().startActivity(i);
+    } catch (Exception e) {}
+    call.resolve();
   }
 
   @PluginMethod
