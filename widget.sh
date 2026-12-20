@@ -312,9 +312,26 @@ import java.util.Locale;
 import org.json.JSONObject;
 
 public class TarefasWidget extends AppWidgetProvider {
+  static final String REFRESH = "com.tarefas.casa.REFRESH";
+
   @Override
   public void onUpdate(Context c, AppWidgetManager m, int[] ids) {
     for (int id : ids) upd(c, m, id);
+  }
+
+  @Override
+  public void onReceive(Context c, Intent i) {
+    super.onReceive(c, i);
+    if (REFRESH.equals(i.getAction())) {
+      WidgetBridgePlugin.refresh(c);
+      android.widget.Toast.makeText(c, "Atualizado", android.widget.Toast.LENGTH_SHORT).show();
+    }
+  }
+
+  static PendingIntent refreshPi(Context c) {
+    Intent r = new Intent(c, TarefasWidget.class);
+    r.setAction(REFRESH);
+    return PendingIntent.getBroadcast(c, 9, r, PendingIntent.FLAG_UPDATE_CURRENT | PendingIntent.FLAG_IMMUTABLE);
   }
 
   static void upd(Context c, AppWidgetManager m, int id) {
@@ -338,6 +355,7 @@ public class TarefasWidget extends AppWidgetProvider {
     Intent quick = new Intent(c, MainActivity.class);
     quick.setFlags(Intent.FLAG_ACTIVITY_NEW_TASK | Intent.FLAG_ACTIVITY_CLEAR_TOP);
     quick.putExtra("quick", "1");
+    v.setOnClickPendingIntent(R.id.wref, refreshPi(c));
     v.setOnClickPendingIntent(R.id.wadd, PendingIntent.getActivity(c, 2, quick, PendingIntent.FLAG_UPDATE_CURRENT | PendingIntent.FLAG_IMMUTABLE));
 
     Intent tpl = new Intent(c, WidgetClickActivity.class);
@@ -810,6 +828,7 @@ public class MonthWidget extends AppWidgetProvider {
     Intent quick = new Intent(c, MainActivity.class);
     quick.setFlags(Intent.FLAG_ACTIVITY_NEW_TASK | Intent.FLAG_ACTIVITY_CLEAR_TOP);
     quick.putExtra("quick", "1");
+    v.setOnClickPendingIntent(R.id.mref, TarefasWidget.refreshPi(c));
     v.setOnClickPendingIntent(R.id.madd, PendingIntent.getActivity(c, 3, quick, PendingIntent.FLAG_UPDATE_CURRENT | PendingIntent.FLAG_IMMUTABLE));
     // Modo dia: lista do dia escolhido (eventos + tarefas) no próprio widget
     String sel = c.getSharedPreferences("tarefas_widget", 0).getString("mday" + id, "");
@@ -865,6 +884,15 @@ cat > $R/layout/widget.xml <<'EOF'
             android:textColor="#1f1f1f"
             android:textSize="17sp"
             android:fontFamily="sans-serif-medium" />
+        <TextView
+            android:id="@+id/wref"
+            android:layout_width="36dp"
+            android:layout_height="36dp"
+            android:layout_marginEnd="4dp"
+            android:gravity="center"
+            android:text="↻"
+            android:textColor="#444746"
+            android:textSize="22sp" />
         <TextView
             android:id="@+id/wadd"
             android:layout_width="36dp"
@@ -1019,6 +1047,7 @@ cat > $R/layout/widget_month.xml <<'EOF'
 <TextView android:id="@+id/mtitle" android:layout_width="0dp" android:layout_height="wrap_content" android:layout_weight="1" android:textColor="#1f1f1f" android:textSize="17sp" android:fontFamily="sans-serif-medium" />
 <TextView android:id="@+id/mprev" android:layout_width="36dp" android:layout_height="36dp" android:gravity="center" android:text="‹" android:textColor="#444746" android:textSize="24sp" />
 <TextView android:id="@+id/mnext" android:layout_width="36dp" android:layout_height="36dp" android:gravity="center" android:text="›" android:textColor="#444746" android:textSize="24sp" />
+<TextView android:id="@+id/mref" android:layout_width="34dp" android:layout_height="34dp" android:layout_marginStart="2dp" android:gravity="center" android:text="↻" android:textColor="#444746" android:textSize="20sp" />
 <TextView android:id="@+id/madd" android:layout_width="34dp" android:layout_height="34dp" android:layout_marginStart="4dp" android:gravity="center" android:text="+" android:textColor="#ffffff" android:textSize="20sp" android:background="@drawable/widget_add" />
 </LinearLayout>
 <LinearLayout android:id="@+id/mdaybox" android:layout_width="match_parent" android:layout_height="0dp" android:layout_weight="1" android:orientation="vertical" android:visibility="gone">
