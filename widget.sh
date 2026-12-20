@@ -3,7 +3,7 @@
 set -e
 J=android/app/src/main/java/com/tarefas/casa
 R=android/app/src/main/res
-mkdir -p $J $R/layout $R/xml $R/drawable $R/values
+mkdir -p $J $R/layout $R/xml $R/drawable $R/values $R/values-night
 
 cat > $J/MainActivity.java <<'EOF'
 package com.tarefas.casa;
@@ -423,6 +423,7 @@ public class WidgetService extends RemoteViewsService {
   static boolean isLight(int col) {
     return (0.299 * Color.red(col) + 0.587 * Color.green(col) + 0.114 * Color.blue(col)) / 255.0 > 0.62;
   }
+  static int tc(Context c, int res) { return androidx.core.content.ContextCompat.getColor(c, res); }
   static int strong(int col) {
     return isLight(col) ? Color.rgb((int) (Color.red(col) * 0.9), (int) (Color.green(col) * 0.84), (int) (Color.blue(col) * 0.6)) : col;
   }
@@ -547,8 +548,8 @@ public class WidgetService extends RemoteViewsService {
         v.setTextViewText(R.id.wdow, d.length > 0 ? d[0] : "");
         v.setTextViewText(R.id.wdnum, d.length > 1 ? d[1] : "");
         v.setInt(R.id.wdnum, "setBackgroundResource", r.today ? R.drawable.widget_today : 0);
-        v.setTextColor(R.id.wdnum, r.today ? Color.WHITE : Color.parseColor("#1f1f1f"));
-        v.setTextColor(R.id.wdow, r.today ? Color.parseColor("#0b57d0") : Color.parseColor("#5f6368"));
+        v.setTextColor(R.id.wdnum, r.today ? Color.WHITE : tc(c, R.color.w_text));
+        v.setTextColor(R.id.wdow, r.today ? tc(c, R.color.w_accent) : tc(c, R.color.w_sub));
         v.setViewPadding(R.id.wroot, 0, p == 0 ? 0 : (int) (10 * c.getResources().getDisplayMetrics().density), 0, 0);
       } else {
         v.setTextViewText(R.id.wdow, "");
@@ -559,10 +560,10 @@ public class WidgetService extends RemoteViewsService {
       boolean light = r.kind != EMPTY && isLight(r.color);
       v.setInt(R.id.wpbg, "setColorFilter", r.kind == EMPTY ? r.color : strong(r.color));
       v.setTextViewText(R.id.wt, r.title);
-      v.setTextColor(R.id.wt, r.kind == EMPTY ? Color.parseColor("#5f6368") : light ? Color.parseColor("#1f1f1f") : Color.WHITE);
+      v.setTextColor(R.id.wt, r.kind == EMPTY ? tc(c, R.color.w_sub) : light ? Color.parseColor("#1f1f1f") : Color.WHITE);
       v.setTextColor(R.id.wdone, light ? Color.parseColor("#1f1f1f") : Color.WHITE);
       v.setTextViewText(R.id.ws, r.sub);
-      v.setTextColor(R.id.ws, r.kind == EMPTY ? Color.parseColor("#5f6368") : light ? Color.parseColor("#3c3c3c") : Color.parseColor("#e6ffffff"));
+      v.setTextColor(R.id.ws, r.kind == EMPTY ? tc(c, R.color.w_sub) : light ? Color.parseColor("#3c3c3c") : Color.parseColor("#e6ffffff"));
       v.setViewVisibility(R.id.ws, r.sub.isEmpty() ? View.GONE : View.VISIBLE);
       Intent open = new Intent();
       if (r.kind == TASK) open.putExtra("task_id", r.id);
@@ -599,7 +600,7 @@ public class WidgetService extends RemoteViewsService {
       for (int i = 0; i < DAYS; i++) {
         List<Row> L = days.get(i);
         if (L.isEmpty() && i == 0) {
-          Row r = new Row(); r.kind = EMPTY; r.title = "Nada para hoje 🎉"; r.color = Color.parseColor("#e8eaed"); L.add(r);
+          Row r = new Row(); r.kind = EMPTY; r.title = "Nada para hoje 🎉"; r.color = tc(c, R.color.w_empty); L.add(r);
         }
         if (L.isEmpty()) continue;
         Calendar dd = (Calendar) k.clone(); dd.add(Calendar.DAY_OF_MONTH, i);
@@ -673,7 +674,7 @@ public class DayService extends RemoteViewsService {
       } catch (Exception e) {}
       if (rows.isEmpty()) {
         WidgetService.Row r = new WidgetService.Row();
-        r.kind = WidgetService.EMPTY; r.title = "Nada neste dia"; r.color = Color.parseColor("#e8eaed");
+        r.kind = WidgetService.EMPTY; r.title = "Nada neste dia"; r.color = WidgetService.tc(c, R.color.w_empty);
         rows.add(r);
       }
     }
@@ -798,7 +799,7 @@ public class MonthWidget extends AppWidgetProvider {
       int dn = rid(c, "md" + i);
       v.setTextViewText(dn, String.valueOf(d.get(Calendar.DAY_OF_MONTH)));
       v.setInt(dn, "setBackgroundResource", isToday ? R.drawable.widget_today : 0);
-      v.setTextColor(dn, isToday ? Color.WHITE : inMonth ? Color.parseColor("#1f1f1f") : Color.parseColor("#9aa0a6"));
+      v.setTextColor(dn, isToday ? Color.WHITE : inMonth ? WidgetService.tc(c, R.color.w_text) : WidgetService.tc(c, R.color.w_muted));
       List<WidgetService.Row> L = days.get(i);
       int shown = L.size() <= chips ? L.size() : chips - 1;
       for (int j = 0; j < CHIPS; j++) {
@@ -881,7 +882,7 @@ cat > $R/layout/widget.xml <<'EOF'
             android:layout_height="wrap_content"
             android:layout_weight="1"
             android:text="Agenda"
-            android:textColor="#1f1f1f"
+            android:textColor="@color/w_text"
             android:textSize="17sp"
             android:fontFamily="sans-serif-medium" />
         <TextView
@@ -891,7 +892,7 @@ cat > $R/layout/widget.xml <<'EOF'
             android:layout_marginEnd="4dp"
             android:gravity="center"
             android:text="↻"
-            android:textColor="#444746"
+            android:textColor="@color/w_icon"
             android:textSize="22sp" />
         <TextView
             android:id="@+id/wadd"
@@ -917,7 +918,7 @@ cat > $R/layout/widget.xml <<'EOF'
         android:layout_height="match_parent"
         android:gravity="center"
         android:text="Carregando…"
-        android:textColor="#5f6368"
+        android:textColor="@color/w_sub"
         android:textSize="14sp" />
 </LinearLayout>
 EOF
@@ -939,14 +940,14 @@ cat > $R/layout/widget_item.xml <<'EOF'
             android:id="@+id/wdow"
             android:layout_width="wrap_content"
             android:layout_height="wrap_content"
-            android:textColor="#5f6368"
+            android:textColor="@color/w_sub"
             android:textSize="11sp" />
         <TextView
             android:id="@+id/wdnum"
             android:layout_width="30dp"
             android:layout_height="30dp"
             android:gravity="center"
-            android:textColor="#1f1f1f"
+            android:textColor="@color/w_text"
             android:textSize="17sp"
             android:fontFamily="sans-serif-medium" />
     </LinearLayout>
@@ -1012,7 +1013,7 @@ EOF
 cat > $R/drawable/widget_bg.xml <<'EOF'
 <?xml version="1.0" encoding="utf-8"?>
 <shape xmlns:android="http://schemas.android.com/apk/res/android" android:shape="rectangle">
-    <solid android:color="#FFFFFF" />
+    <solid android:color="@color/w_bg" />
     <corners android:radius="24dp" />
 </shape>
 EOF
@@ -1043,11 +1044,11 @@ cat > $R/layout/widget_month.xml <<'EOF'
 <?xml version="1.0" encoding="utf-8"?>
 <LinearLayout xmlns:android="http://schemas.android.com/apk/res/android" android:layout_width="match_parent" android:layout_height="match_parent" android:orientation="vertical" android:background="@drawable/widget_bg" android:paddingStart="8dp" android:paddingEnd="8dp" android:paddingTop="10dp" android:paddingBottom="8dp">
 <LinearLayout android:layout_width="match_parent" android:layout_height="wrap_content" android:orientation="horizontal" android:gravity="center_vertical" android:paddingStart="6dp" android:paddingBottom="4dp">
-<TextView android:id="@+id/mback" android:layout_width="34dp" android:layout_height="34dp" android:gravity="center" android:text="←" android:textColor="#444746" android:textSize="20sp" android:visibility="gone" />
-<TextView android:id="@+id/mtitle" android:layout_width="0dp" android:layout_height="wrap_content" android:layout_weight="1" android:textColor="#1f1f1f" android:textSize="17sp" android:fontFamily="sans-serif-medium" />
-<TextView android:id="@+id/mprev" android:layout_width="36dp" android:layout_height="36dp" android:gravity="center" android:text="‹" android:textColor="#444746" android:textSize="24sp" />
-<TextView android:id="@+id/mnext" android:layout_width="36dp" android:layout_height="36dp" android:gravity="center" android:text="›" android:textColor="#444746" android:textSize="24sp" />
-<TextView android:id="@+id/mref" android:layout_width="34dp" android:layout_height="34dp" android:layout_marginStart="2dp" android:gravity="center" android:text="↻" android:textColor="#444746" android:textSize="20sp" />
+<TextView android:id="@+id/mback" android:layout_width="34dp" android:layout_height="34dp" android:gravity="center" android:text="←" android:textColor="@color/w_icon" android:textSize="20sp" android:visibility="gone" />
+<TextView android:id="@+id/mtitle" android:layout_width="0dp" android:layout_height="wrap_content" android:layout_weight="1" android:textColor="@color/w_text" android:textSize="17sp" android:fontFamily="sans-serif-medium" />
+<TextView android:id="@+id/mprev" android:layout_width="36dp" android:layout_height="36dp" android:gravity="center" android:text="‹" android:textColor="@color/w_icon" android:textSize="24sp" />
+<TextView android:id="@+id/mnext" android:layout_width="36dp" android:layout_height="36dp" android:gravity="center" android:text="›" android:textColor="@color/w_icon" android:textSize="24sp" />
+<TextView android:id="@+id/mref" android:layout_width="34dp" android:layout_height="34dp" android:layout_marginStart="2dp" android:gravity="center" android:text="↻" android:textColor="@color/w_icon" android:textSize="20sp" />
 <TextView android:id="@+id/madd" android:layout_width="34dp" android:layout_height="34dp" android:layout_marginStart="4dp" android:gravity="center" android:text="+" android:textColor="#ffffff" android:textSize="20sp" android:background="@drawable/widget_add" />
 </LinearLayout>
 <LinearLayout android:id="@+id/mdaybox" android:layout_width="match_parent" android:layout_height="0dp" android:layout_weight="1" android:orientation="vertical" android:visibility="gone">
@@ -1055,17 +1056,17 @@ cat > $R/layout/widget_month.xml <<'EOF'
 </LinearLayout>
 <LinearLayout android:id="@+id/mgrid" android:layout_width="match_parent" android:layout_height="0dp" android:layout_weight="1" android:orientation="vertical">
 <LinearLayout android:layout_width="match_parent" android:layout_height="wrap_content" android:orientation="horizontal" android:paddingBottom="2dp">
-<TextView android:layout_width="0dp" android:layout_height="wrap_content" android:layout_weight="1" android:gravity="center" android:text="D" android:textColor="#5f6368" android:textSize="11sp" />
-<TextView android:layout_width="0dp" android:layout_height="wrap_content" android:layout_weight="1" android:gravity="center" android:text="S" android:textColor="#5f6368" android:textSize="11sp" />
-<TextView android:layout_width="0dp" android:layout_height="wrap_content" android:layout_weight="1" android:gravity="center" android:text="T" android:textColor="#5f6368" android:textSize="11sp" />
-<TextView android:layout_width="0dp" android:layout_height="wrap_content" android:layout_weight="1" android:gravity="center" android:text="Q" android:textColor="#5f6368" android:textSize="11sp" />
-<TextView android:layout_width="0dp" android:layout_height="wrap_content" android:layout_weight="1" android:gravity="center" android:text="Q" android:textColor="#5f6368" android:textSize="11sp" />
-<TextView android:layout_width="0dp" android:layout_height="wrap_content" android:layout_weight="1" android:gravity="center" android:text="S" android:textColor="#5f6368" android:textSize="11sp" />
-<TextView android:layout_width="0dp" android:layout_height="wrap_content" android:layout_weight="1" android:gravity="center" android:text="S" android:textColor="#5f6368" android:textSize="11sp" />
+<TextView android:layout_width="0dp" android:layout_height="wrap_content" android:layout_weight="1" android:gravity="center" android:text="D" android:textColor="@color/w_sub" android:textSize="11sp" />
+<TextView android:layout_width="0dp" android:layout_height="wrap_content" android:layout_weight="1" android:gravity="center" android:text="S" android:textColor="@color/w_sub" android:textSize="11sp" />
+<TextView android:layout_width="0dp" android:layout_height="wrap_content" android:layout_weight="1" android:gravity="center" android:text="T" android:textColor="@color/w_sub" android:textSize="11sp" />
+<TextView android:layout_width="0dp" android:layout_height="wrap_content" android:layout_weight="1" android:gravity="center" android:text="Q" android:textColor="@color/w_sub" android:textSize="11sp" />
+<TextView android:layout_width="0dp" android:layout_height="wrap_content" android:layout_weight="1" android:gravity="center" android:text="Q" android:textColor="@color/w_sub" android:textSize="11sp" />
+<TextView android:layout_width="0dp" android:layout_height="wrap_content" android:layout_weight="1" android:gravity="center" android:text="S" android:textColor="@color/w_sub" android:textSize="11sp" />
+<TextView android:layout_width="0dp" android:layout_height="wrap_content" android:layout_weight="1" android:gravity="center" android:text="S" android:textColor="@color/w_sub" android:textSize="11sp" />
 </LinearLayout>
 <LinearLayout android:id="@+id/mrow0" android:layout_width="match_parent" android:layout_height="0dp" android:layout_weight="1" android:orientation="horizontal">
 <LinearLayout android:id="@+id/mc0" android:layout_width="0dp" android:layout_height="match_parent" android:layout_weight="1" android:orientation="vertical" android:gravity="center_horizontal" android:paddingStart="1dp" android:paddingEnd="1dp">
-<TextView android:id="@+id/md0" android:layout_width="22dp" android:layout_height="22dp" android:gravity="center" android:textSize="11.5sp" android:textColor="#1f1f1f" />
+<TextView android:id="@+id/md0" android:layout_width="22dp" android:layout_height="22dp" android:gravity="center" android:textSize="11.5sp" android:textColor="@color/w_text" />
 <TextView android:id="@+id/me0_0" android:layout_width="match_parent" android:layout_height="wrap_content" android:layout_marginTop="1dp" android:paddingStart="2dp" android:paddingEnd="1dp" android:textSize="9sp" android:maxLines="1" android:ellipsize="none" android:visibility="invisible" />
 <TextView android:id="@+id/me0_1" android:layout_width="match_parent" android:layout_height="wrap_content" android:layout_marginTop="1dp" android:paddingStart="2dp" android:paddingEnd="1dp" android:textSize="9sp" android:maxLines="1" android:ellipsize="none" android:visibility="invisible" />
 <TextView android:id="@+id/me0_2" android:layout_width="match_parent" android:layout_height="wrap_content" android:layout_marginTop="1dp" android:paddingStart="2dp" android:paddingEnd="1dp" android:textSize="9sp" android:maxLines="1" android:ellipsize="none" android:visibility="invisible" />
@@ -1074,10 +1075,10 @@ cat > $R/layout/widget_month.xml <<'EOF'
 <TextView android:id="@+id/me0_5" android:layout_width="match_parent" android:layout_height="wrap_content" android:layout_marginTop="1dp" android:paddingStart="2dp" android:paddingEnd="1dp" android:textSize="9sp" android:maxLines="1" android:ellipsize="none" android:visibility="invisible" />
 <TextView android:id="@+id/me0_6" android:layout_width="match_parent" android:layout_height="wrap_content" android:layout_marginTop="1dp" android:paddingStart="2dp" android:paddingEnd="1dp" android:textSize="9sp" android:maxLines="1" android:ellipsize="none" android:visibility="invisible" />
 <TextView android:id="@+id/me0_7" android:layout_width="match_parent" android:layout_height="wrap_content" android:layout_marginTop="1dp" android:paddingStart="2dp" android:paddingEnd="1dp" android:textSize="9sp" android:maxLines="1" android:ellipsize="none" android:visibility="invisible" />
-<TextView android:id="@+id/mm0" android:layout_width="match_parent" android:layout_height="wrap_content" android:gravity="center" android:textSize="9sp" android:textColor="#5f6368" android:visibility="gone" />
+<TextView android:id="@+id/mm0" android:layout_width="match_parent" android:layout_height="wrap_content" android:gravity="center" android:textSize="9sp" android:textColor="@color/w_sub" android:visibility="gone" />
 </LinearLayout>
 <LinearLayout android:id="@+id/mc1" android:layout_width="0dp" android:layout_height="match_parent" android:layout_weight="1" android:orientation="vertical" android:gravity="center_horizontal" android:paddingStart="1dp" android:paddingEnd="1dp">
-<TextView android:id="@+id/md1" android:layout_width="22dp" android:layout_height="22dp" android:gravity="center" android:textSize="11.5sp" android:textColor="#1f1f1f" />
+<TextView android:id="@+id/md1" android:layout_width="22dp" android:layout_height="22dp" android:gravity="center" android:textSize="11.5sp" android:textColor="@color/w_text" />
 <TextView android:id="@+id/me1_0" android:layout_width="match_parent" android:layout_height="wrap_content" android:layout_marginTop="1dp" android:paddingStart="2dp" android:paddingEnd="1dp" android:textSize="9sp" android:maxLines="1" android:ellipsize="none" android:visibility="invisible" />
 <TextView android:id="@+id/me1_1" android:layout_width="match_parent" android:layout_height="wrap_content" android:layout_marginTop="1dp" android:paddingStart="2dp" android:paddingEnd="1dp" android:textSize="9sp" android:maxLines="1" android:ellipsize="none" android:visibility="invisible" />
 <TextView android:id="@+id/me1_2" android:layout_width="match_parent" android:layout_height="wrap_content" android:layout_marginTop="1dp" android:paddingStart="2dp" android:paddingEnd="1dp" android:textSize="9sp" android:maxLines="1" android:ellipsize="none" android:visibility="invisible" />
@@ -1086,10 +1087,10 @@ cat > $R/layout/widget_month.xml <<'EOF'
 <TextView android:id="@+id/me1_5" android:layout_width="match_parent" android:layout_height="wrap_content" android:layout_marginTop="1dp" android:paddingStart="2dp" android:paddingEnd="1dp" android:textSize="9sp" android:maxLines="1" android:ellipsize="none" android:visibility="invisible" />
 <TextView android:id="@+id/me1_6" android:layout_width="match_parent" android:layout_height="wrap_content" android:layout_marginTop="1dp" android:paddingStart="2dp" android:paddingEnd="1dp" android:textSize="9sp" android:maxLines="1" android:ellipsize="none" android:visibility="invisible" />
 <TextView android:id="@+id/me1_7" android:layout_width="match_parent" android:layout_height="wrap_content" android:layout_marginTop="1dp" android:paddingStart="2dp" android:paddingEnd="1dp" android:textSize="9sp" android:maxLines="1" android:ellipsize="none" android:visibility="invisible" />
-<TextView android:id="@+id/mm1" android:layout_width="match_parent" android:layout_height="wrap_content" android:gravity="center" android:textSize="9sp" android:textColor="#5f6368" android:visibility="gone" />
+<TextView android:id="@+id/mm1" android:layout_width="match_parent" android:layout_height="wrap_content" android:gravity="center" android:textSize="9sp" android:textColor="@color/w_sub" android:visibility="gone" />
 </LinearLayout>
 <LinearLayout android:id="@+id/mc2" android:layout_width="0dp" android:layout_height="match_parent" android:layout_weight="1" android:orientation="vertical" android:gravity="center_horizontal" android:paddingStart="1dp" android:paddingEnd="1dp">
-<TextView android:id="@+id/md2" android:layout_width="22dp" android:layout_height="22dp" android:gravity="center" android:textSize="11.5sp" android:textColor="#1f1f1f" />
+<TextView android:id="@+id/md2" android:layout_width="22dp" android:layout_height="22dp" android:gravity="center" android:textSize="11.5sp" android:textColor="@color/w_text" />
 <TextView android:id="@+id/me2_0" android:layout_width="match_parent" android:layout_height="wrap_content" android:layout_marginTop="1dp" android:paddingStart="2dp" android:paddingEnd="1dp" android:textSize="9sp" android:maxLines="1" android:ellipsize="none" android:visibility="invisible" />
 <TextView android:id="@+id/me2_1" android:layout_width="match_parent" android:layout_height="wrap_content" android:layout_marginTop="1dp" android:paddingStart="2dp" android:paddingEnd="1dp" android:textSize="9sp" android:maxLines="1" android:ellipsize="none" android:visibility="invisible" />
 <TextView android:id="@+id/me2_2" android:layout_width="match_parent" android:layout_height="wrap_content" android:layout_marginTop="1dp" android:paddingStart="2dp" android:paddingEnd="1dp" android:textSize="9sp" android:maxLines="1" android:ellipsize="none" android:visibility="invisible" />
@@ -1098,10 +1099,10 @@ cat > $R/layout/widget_month.xml <<'EOF'
 <TextView android:id="@+id/me2_5" android:layout_width="match_parent" android:layout_height="wrap_content" android:layout_marginTop="1dp" android:paddingStart="2dp" android:paddingEnd="1dp" android:textSize="9sp" android:maxLines="1" android:ellipsize="none" android:visibility="invisible" />
 <TextView android:id="@+id/me2_6" android:layout_width="match_parent" android:layout_height="wrap_content" android:layout_marginTop="1dp" android:paddingStart="2dp" android:paddingEnd="1dp" android:textSize="9sp" android:maxLines="1" android:ellipsize="none" android:visibility="invisible" />
 <TextView android:id="@+id/me2_7" android:layout_width="match_parent" android:layout_height="wrap_content" android:layout_marginTop="1dp" android:paddingStart="2dp" android:paddingEnd="1dp" android:textSize="9sp" android:maxLines="1" android:ellipsize="none" android:visibility="invisible" />
-<TextView android:id="@+id/mm2" android:layout_width="match_parent" android:layout_height="wrap_content" android:gravity="center" android:textSize="9sp" android:textColor="#5f6368" android:visibility="gone" />
+<TextView android:id="@+id/mm2" android:layout_width="match_parent" android:layout_height="wrap_content" android:gravity="center" android:textSize="9sp" android:textColor="@color/w_sub" android:visibility="gone" />
 </LinearLayout>
 <LinearLayout android:id="@+id/mc3" android:layout_width="0dp" android:layout_height="match_parent" android:layout_weight="1" android:orientation="vertical" android:gravity="center_horizontal" android:paddingStart="1dp" android:paddingEnd="1dp">
-<TextView android:id="@+id/md3" android:layout_width="22dp" android:layout_height="22dp" android:gravity="center" android:textSize="11.5sp" android:textColor="#1f1f1f" />
+<TextView android:id="@+id/md3" android:layout_width="22dp" android:layout_height="22dp" android:gravity="center" android:textSize="11.5sp" android:textColor="@color/w_text" />
 <TextView android:id="@+id/me3_0" android:layout_width="match_parent" android:layout_height="wrap_content" android:layout_marginTop="1dp" android:paddingStart="2dp" android:paddingEnd="1dp" android:textSize="9sp" android:maxLines="1" android:ellipsize="none" android:visibility="invisible" />
 <TextView android:id="@+id/me3_1" android:layout_width="match_parent" android:layout_height="wrap_content" android:layout_marginTop="1dp" android:paddingStart="2dp" android:paddingEnd="1dp" android:textSize="9sp" android:maxLines="1" android:ellipsize="none" android:visibility="invisible" />
 <TextView android:id="@+id/me3_2" android:layout_width="match_parent" android:layout_height="wrap_content" android:layout_marginTop="1dp" android:paddingStart="2dp" android:paddingEnd="1dp" android:textSize="9sp" android:maxLines="1" android:ellipsize="none" android:visibility="invisible" />
@@ -1110,10 +1111,10 @@ cat > $R/layout/widget_month.xml <<'EOF'
 <TextView android:id="@+id/me3_5" android:layout_width="match_parent" android:layout_height="wrap_content" android:layout_marginTop="1dp" android:paddingStart="2dp" android:paddingEnd="1dp" android:textSize="9sp" android:maxLines="1" android:ellipsize="none" android:visibility="invisible" />
 <TextView android:id="@+id/me3_6" android:layout_width="match_parent" android:layout_height="wrap_content" android:layout_marginTop="1dp" android:paddingStart="2dp" android:paddingEnd="1dp" android:textSize="9sp" android:maxLines="1" android:ellipsize="none" android:visibility="invisible" />
 <TextView android:id="@+id/me3_7" android:layout_width="match_parent" android:layout_height="wrap_content" android:layout_marginTop="1dp" android:paddingStart="2dp" android:paddingEnd="1dp" android:textSize="9sp" android:maxLines="1" android:ellipsize="none" android:visibility="invisible" />
-<TextView android:id="@+id/mm3" android:layout_width="match_parent" android:layout_height="wrap_content" android:gravity="center" android:textSize="9sp" android:textColor="#5f6368" android:visibility="gone" />
+<TextView android:id="@+id/mm3" android:layout_width="match_parent" android:layout_height="wrap_content" android:gravity="center" android:textSize="9sp" android:textColor="@color/w_sub" android:visibility="gone" />
 </LinearLayout>
 <LinearLayout android:id="@+id/mc4" android:layout_width="0dp" android:layout_height="match_parent" android:layout_weight="1" android:orientation="vertical" android:gravity="center_horizontal" android:paddingStart="1dp" android:paddingEnd="1dp">
-<TextView android:id="@+id/md4" android:layout_width="22dp" android:layout_height="22dp" android:gravity="center" android:textSize="11.5sp" android:textColor="#1f1f1f" />
+<TextView android:id="@+id/md4" android:layout_width="22dp" android:layout_height="22dp" android:gravity="center" android:textSize="11.5sp" android:textColor="@color/w_text" />
 <TextView android:id="@+id/me4_0" android:layout_width="match_parent" android:layout_height="wrap_content" android:layout_marginTop="1dp" android:paddingStart="2dp" android:paddingEnd="1dp" android:textSize="9sp" android:maxLines="1" android:ellipsize="none" android:visibility="invisible" />
 <TextView android:id="@+id/me4_1" android:layout_width="match_parent" android:layout_height="wrap_content" android:layout_marginTop="1dp" android:paddingStart="2dp" android:paddingEnd="1dp" android:textSize="9sp" android:maxLines="1" android:ellipsize="none" android:visibility="invisible" />
 <TextView android:id="@+id/me4_2" android:layout_width="match_parent" android:layout_height="wrap_content" android:layout_marginTop="1dp" android:paddingStart="2dp" android:paddingEnd="1dp" android:textSize="9sp" android:maxLines="1" android:ellipsize="none" android:visibility="invisible" />
@@ -1122,10 +1123,10 @@ cat > $R/layout/widget_month.xml <<'EOF'
 <TextView android:id="@+id/me4_5" android:layout_width="match_parent" android:layout_height="wrap_content" android:layout_marginTop="1dp" android:paddingStart="2dp" android:paddingEnd="1dp" android:textSize="9sp" android:maxLines="1" android:ellipsize="none" android:visibility="invisible" />
 <TextView android:id="@+id/me4_6" android:layout_width="match_parent" android:layout_height="wrap_content" android:layout_marginTop="1dp" android:paddingStart="2dp" android:paddingEnd="1dp" android:textSize="9sp" android:maxLines="1" android:ellipsize="none" android:visibility="invisible" />
 <TextView android:id="@+id/me4_7" android:layout_width="match_parent" android:layout_height="wrap_content" android:layout_marginTop="1dp" android:paddingStart="2dp" android:paddingEnd="1dp" android:textSize="9sp" android:maxLines="1" android:ellipsize="none" android:visibility="invisible" />
-<TextView android:id="@+id/mm4" android:layout_width="match_parent" android:layout_height="wrap_content" android:gravity="center" android:textSize="9sp" android:textColor="#5f6368" android:visibility="gone" />
+<TextView android:id="@+id/mm4" android:layout_width="match_parent" android:layout_height="wrap_content" android:gravity="center" android:textSize="9sp" android:textColor="@color/w_sub" android:visibility="gone" />
 </LinearLayout>
 <LinearLayout android:id="@+id/mc5" android:layout_width="0dp" android:layout_height="match_parent" android:layout_weight="1" android:orientation="vertical" android:gravity="center_horizontal" android:paddingStart="1dp" android:paddingEnd="1dp">
-<TextView android:id="@+id/md5" android:layout_width="22dp" android:layout_height="22dp" android:gravity="center" android:textSize="11.5sp" android:textColor="#1f1f1f" />
+<TextView android:id="@+id/md5" android:layout_width="22dp" android:layout_height="22dp" android:gravity="center" android:textSize="11.5sp" android:textColor="@color/w_text" />
 <TextView android:id="@+id/me5_0" android:layout_width="match_parent" android:layout_height="wrap_content" android:layout_marginTop="1dp" android:paddingStart="2dp" android:paddingEnd="1dp" android:textSize="9sp" android:maxLines="1" android:ellipsize="none" android:visibility="invisible" />
 <TextView android:id="@+id/me5_1" android:layout_width="match_parent" android:layout_height="wrap_content" android:layout_marginTop="1dp" android:paddingStart="2dp" android:paddingEnd="1dp" android:textSize="9sp" android:maxLines="1" android:ellipsize="none" android:visibility="invisible" />
 <TextView android:id="@+id/me5_2" android:layout_width="match_parent" android:layout_height="wrap_content" android:layout_marginTop="1dp" android:paddingStart="2dp" android:paddingEnd="1dp" android:textSize="9sp" android:maxLines="1" android:ellipsize="none" android:visibility="invisible" />
@@ -1134,10 +1135,10 @@ cat > $R/layout/widget_month.xml <<'EOF'
 <TextView android:id="@+id/me5_5" android:layout_width="match_parent" android:layout_height="wrap_content" android:layout_marginTop="1dp" android:paddingStart="2dp" android:paddingEnd="1dp" android:textSize="9sp" android:maxLines="1" android:ellipsize="none" android:visibility="invisible" />
 <TextView android:id="@+id/me5_6" android:layout_width="match_parent" android:layout_height="wrap_content" android:layout_marginTop="1dp" android:paddingStart="2dp" android:paddingEnd="1dp" android:textSize="9sp" android:maxLines="1" android:ellipsize="none" android:visibility="invisible" />
 <TextView android:id="@+id/me5_7" android:layout_width="match_parent" android:layout_height="wrap_content" android:layout_marginTop="1dp" android:paddingStart="2dp" android:paddingEnd="1dp" android:textSize="9sp" android:maxLines="1" android:ellipsize="none" android:visibility="invisible" />
-<TextView android:id="@+id/mm5" android:layout_width="match_parent" android:layout_height="wrap_content" android:gravity="center" android:textSize="9sp" android:textColor="#5f6368" android:visibility="gone" />
+<TextView android:id="@+id/mm5" android:layout_width="match_parent" android:layout_height="wrap_content" android:gravity="center" android:textSize="9sp" android:textColor="@color/w_sub" android:visibility="gone" />
 </LinearLayout>
 <LinearLayout android:id="@+id/mc6" android:layout_width="0dp" android:layout_height="match_parent" android:layout_weight="1" android:orientation="vertical" android:gravity="center_horizontal" android:paddingStart="1dp" android:paddingEnd="1dp">
-<TextView android:id="@+id/md6" android:layout_width="22dp" android:layout_height="22dp" android:gravity="center" android:textSize="11.5sp" android:textColor="#1f1f1f" />
+<TextView android:id="@+id/md6" android:layout_width="22dp" android:layout_height="22dp" android:gravity="center" android:textSize="11.5sp" android:textColor="@color/w_text" />
 <TextView android:id="@+id/me6_0" android:layout_width="match_parent" android:layout_height="wrap_content" android:layout_marginTop="1dp" android:paddingStart="2dp" android:paddingEnd="1dp" android:textSize="9sp" android:maxLines="1" android:ellipsize="none" android:visibility="invisible" />
 <TextView android:id="@+id/me6_1" android:layout_width="match_parent" android:layout_height="wrap_content" android:layout_marginTop="1dp" android:paddingStart="2dp" android:paddingEnd="1dp" android:textSize="9sp" android:maxLines="1" android:ellipsize="none" android:visibility="invisible" />
 <TextView android:id="@+id/me6_2" android:layout_width="match_parent" android:layout_height="wrap_content" android:layout_marginTop="1dp" android:paddingStart="2dp" android:paddingEnd="1dp" android:textSize="9sp" android:maxLines="1" android:ellipsize="none" android:visibility="invisible" />
@@ -1146,12 +1147,12 @@ cat > $R/layout/widget_month.xml <<'EOF'
 <TextView android:id="@+id/me6_5" android:layout_width="match_parent" android:layout_height="wrap_content" android:layout_marginTop="1dp" android:paddingStart="2dp" android:paddingEnd="1dp" android:textSize="9sp" android:maxLines="1" android:ellipsize="none" android:visibility="invisible" />
 <TextView android:id="@+id/me6_6" android:layout_width="match_parent" android:layout_height="wrap_content" android:layout_marginTop="1dp" android:paddingStart="2dp" android:paddingEnd="1dp" android:textSize="9sp" android:maxLines="1" android:ellipsize="none" android:visibility="invisible" />
 <TextView android:id="@+id/me6_7" android:layout_width="match_parent" android:layout_height="wrap_content" android:layout_marginTop="1dp" android:paddingStart="2dp" android:paddingEnd="1dp" android:textSize="9sp" android:maxLines="1" android:ellipsize="none" android:visibility="invisible" />
-<TextView android:id="@+id/mm6" android:layout_width="match_parent" android:layout_height="wrap_content" android:gravity="center" android:textSize="9sp" android:textColor="#5f6368" android:visibility="gone" />
+<TextView android:id="@+id/mm6" android:layout_width="match_parent" android:layout_height="wrap_content" android:gravity="center" android:textSize="9sp" android:textColor="@color/w_sub" android:visibility="gone" />
 </LinearLayout>
 </LinearLayout>
 <LinearLayout android:id="@+id/mrow1" android:layout_width="match_parent" android:layout_height="0dp" android:layout_weight="1" android:orientation="horizontal">
 <LinearLayout android:id="@+id/mc7" android:layout_width="0dp" android:layout_height="match_parent" android:layout_weight="1" android:orientation="vertical" android:gravity="center_horizontal" android:paddingStart="1dp" android:paddingEnd="1dp">
-<TextView android:id="@+id/md7" android:layout_width="22dp" android:layout_height="22dp" android:gravity="center" android:textSize="11.5sp" android:textColor="#1f1f1f" />
+<TextView android:id="@+id/md7" android:layout_width="22dp" android:layout_height="22dp" android:gravity="center" android:textSize="11.5sp" android:textColor="@color/w_text" />
 <TextView android:id="@+id/me7_0" android:layout_width="match_parent" android:layout_height="wrap_content" android:layout_marginTop="1dp" android:paddingStart="2dp" android:paddingEnd="1dp" android:textSize="9sp" android:maxLines="1" android:ellipsize="none" android:visibility="invisible" />
 <TextView android:id="@+id/me7_1" android:layout_width="match_parent" android:layout_height="wrap_content" android:layout_marginTop="1dp" android:paddingStart="2dp" android:paddingEnd="1dp" android:textSize="9sp" android:maxLines="1" android:ellipsize="none" android:visibility="invisible" />
 <TextView android:id="@+id/me7_2" android:layout_width="match_parent" android:layout_height="wrap_content" android:layout_marginTop="1dp" android:paddingStart="2dp" android:paddingEnd="1dp" android:textSize="9sp" android:maxLines="1" android:ellipsize="none" android:visibility="invisible" />
@@ -1160,10 +1161,10 @@ cat > $R/layout/widget_month.xml <<'EOF'
 <TextView android:id="@+id/me7_5" android:layout_width="match_parent" android:layout_height="wrap_content" android:layout_marginTop="1dp" android:paddingStart="2dp" android:paddingEnd="1dp" android:textSize="9sp" android:maxLines="1" android:ellipsize="none" android:visibility="invisible" />
 <TextView android:id="@+id/me7_6" android:layout_width="match_parent" android:layout_height="wrap_content" android:layout_marginTop="1dp" android:paddingStart="2dp" android:paddingEnd="1dp" android:textSize="9sp" android:maxLines="1" android:ellipsize="none" android:visibility="invisible" />
 <TextView android:id="@+id/me7_7" android:layout_width="match_parent" android:layout_height="wrap_content" android:layout_marginTop="1dp" android:paddingStart="2dp" android:paddingEnd="1dp" android:textSize="9sp" android:maxLines="1" android:ellipsize="none" android:visibility="invisible" />
-<TextView android:id="@+id/mm7" android:layout_width="match_parent" android:layout_height="wrap_content" android:gravity="center" android:textSize="9sp" android:textColor="#5f6368" android:visibility="gone" />
+<TextView android:id="@+id/mm7" android:layout_width="match_parent" android:layout_height="wrap_content" android:gravity="center" android:textSize="9sp" android:textColor="@color/w_sub" android:visibility="gone" />
 </LinearLayout>
 <LinearLayout android:id="@+id/mc8" android:layout_width="0dp" android:layout_height="match_parent" android:layout_weight="1" android:orientation="vertical" android:gravity="center_horizontal" android:paddingStart="1dp" android:paddingEnd="1dp">
-<TextView android:id="@+id/md8" android:layout_width="22dp" android:layout_height="22dp" android:gravity="center" android:textSize="11.5sp" android:textColor="#1f1f1f" />
+<TextView android:id="@+id/md8" android:layout_width="22dp" android:layout_height="22dp" android:gravity="center" android:textSize="11.5sp" android:textColor="@color/w_text" />
 <TextView android:id="@+id/me8_0" android:layout_width="match_parent" android:layout_height="wrap_content" android:layout_marginTop="1dp" android:paddingStart="2dp" android:paddingEnd="1dp" android:textSize="9sp" android:maxLines="1" android:ellipsize="none" android:visibility="invisible" />
 <TextView android:id="@+id/me8_1" android:layout_width="match_parent" android:layout_height="wrap_content" android:layout_marginTop="1dp" android:paddingStart="2dp" android:paddingEnd="1dp" android:textSize="9sp" android:maxLines="1" android:ellipsize="none" android:visibility="invisible" />
 <TextView android:id="@+id/me8_2" android:layout_width="match_parent" android:layout_height="wrap_content" android:layout_marginTop="1dp" android:paddingStart="2dp" android:paddingEnd="1dp" android:textSize="9sp" android:maxLines="1" android:ellipsize="none" android:visibility="invisible" />
@@ -1172,10 +1173,10 @@ cat > $R/layout/widget_month.xml <<'EOF'
 <TextView android:id="@+id/me8_5" android:layout_width="match_parent" android:layout_height="wrap_content" android:layout_marginTop="1dp" android:paddingStart="2dp" android:paddingEnd="1dp" android:textSize="9sp" android:maxLines="1" android:ellipsize="none" android:visibility="invisible" />
 <TextView android:id="@+id/me8_6" android:layout_width="match_parent" android:layout_height="wrap_content" android:layout_marginTop="1dp" android:paddingStart="2dp" android:paddingEnd="1dp" android:textSize="9sp" android:maxLines="1" android:ellipsize="none" android:visibility="invisible" />
 <TextView android:id="@+id/me8_7" android:layout_width="match_parent" android:layout_height="wrap_content" android:layout_marginTop="1dp" android:paddingStart="2dp" android:paddingEnd="1dp" android:textSize="9sp" android:maxLines="1" android:ellipsize="none" android:visibility="invisible" />
-<TextView android:id="@+id/mm8" android:layout_width="match_parent" android:layout_height="wrap_content" android:gravity="center" android:textSize="9sp" android:textColor="#5f6368" android:visibility="gone" />
+<TextView android:id="@+id/mm8" android:layout_width="match_parent" android:layout_height="wrap_content" android:gravity="center" android:textSize="9sp" android:textColor="@color/w_sub" android:visibility="gone" />
 </LinearLayout>
 <LinearLayout android:id="@+id/mc9" android:layout_width="0dp" android:layout_height="match_parent" android:layout_weight="1" android:orientation="vertical" android:gravity="center_horizontal" android:paddingStart="1dp" android:paddingEnd="1dp">
-<TextView android:id="@+id/md9" android:layout_width="22dp" android:layout_height="22dp" android:gravity="center" android:textSize="11.5sp" android:textColor="#1f1f1f" />
+<TextView android:id="@+id/md9" android:layout_width="22dp" android:layout_height="22dp" android:gravity="center" android:textSize="11.5sp" android:textColor="@color/w_text" />
 <TextView android:id="@+id/me9_0" android:layout_width="match_parent" android:layout_height="wrap_content" android:layout_marginTop="1dp" android:paddingStart="2dp" android:paddingEnd="1dp" android:textSize="9sp" android:maxLines="1" android:ellipsize="none" android:visibility="invisible" />
 <TextView android:id="@+id/me9_1" android:layout_width="match_parent" android:layout_height="wrap_content" android:layout_marginTop="1dp" android:paddingStart="2dp" android:paddingEnd="1dp" android:textSize="9sp" android:maxLines="1" android:ellipsize="none" android:visibility="invisible" />
 <TextView android:id="@+id/me9_2" android:layout_width="match_parent" android:layout_height="wrap_content" android:layout_marginTop="1dp" android:paddingStart="2dp" android:paddingEnd="1dp" android:textSize="9sp" android:maxLines="1" android:ellipsize="none" android:visibility="invisible" />
@@ -1184,10 +1185,10 @@ cat > $R/layout/widget_month.xml <<'EOF'
 <TextView android:id="@+id/me9_5" android:layout_width="match_parent" android:layout_height="wrap_content" android:layout_marginTop="1dp" android:paddingStart="2dp" android:paddingEnd="1dp" android:textSize="9sp" android:maxLines="1" android:ellipsize="none" android:visibility="invisible" />
 <TextView android:id="@+id/me9_6" android:layout_width="match_parent" android:layout_height="wrap_content" android:layout_marginTop="1dp" android:paddingStart="2dp" android:paddingEnd="1dp" android:textSize="9sp" android:maxLines="1" android:ellipsize="none" android:visibility="invisible" />
 <TextView android:id="@+id/me9_7" android:layout_width="match_parent" android:layout_height="wrap_content" android:layout_marginTop="1dp" android:paddingStart="2dp" android:paddingEnd="1dp" android:textSize="9sp" android:maxLines="1" android:ellipsize="none" android:visibility="invisible" />
-<TextView android:id="@+id/mm9" android:layout_width="match_parent" android:layout_height="wrap_content" android:gravity="center" android:textSize="9sp" android:textColor="#5f6368" android:visibility="gone" />
+<TextView android:id="@+id/mm9" android:layout_width="match_parent" android:layout_height="wrap_content" android:gravity="center" android:textSize="9sp" android:textColor="@color/w_sub" android:visibility="gone" />
 </LinearLayout>
 <LinearLayout android:id="@+id/mc10" android:layout_width="0dp" android:layout_height="match_parent" android:layout_weight="1" android:orientation="vertical" android:gravity="center_horizontal" android:paddingStart="1dp" android:paddingEnd="1dp">
-<TextView android:id="@+id/md10" android:layout_width="22dp" android:layout_height="22dp" android:gravity="center" android:textSize="11.5sp" android:textColor="#1f1f1f" />
+<TextView android:id="@+id/md10" android:layout_width="22dp" android:layout_height="22dp" android:gravity="center" android:textSize="11.5sp" android:textColor="@color/w_text" />
 <TextView android:id="@+id/me10_0" android:layout_width="match_parent" android:layout_height="wrap_content" android:layout_marginTop="1dp" android:paddingStart="2dp" android:paddingEnd="1dp" android:textSize="9sp" android:maxLines="1" android:ellipsize="none" android:visibility="invisible" />
 <TextView android:id="@+id/me10_1" android:layout_width="match_parent" android:layout_height="wrap_content" android:layout_marginTop="1dp" android:paddingStart="2dp" android:paddingEnd="1dp" android:textSize="9sp" android:maxLines="1" android:ellipsize="none" android:visibility="invisible" />
 <TextView android:id="@+id/me10_2" android:layout_width="match_parent" android:layout_height="wrap_content" android:layout_marginTop="1dp" android:paddingStart="2dp" android:paddingEnd="1dp" android:textSize="9sp" android:maxLines="1" android:ellipsize="none" android:visibility="invisible" />
@@ -1196,10 +1197,10 @@ cat > $R/layout/widget_month.xml <<'EOF'
 <TextView android:id="@+id/me10_5" android:layout_width="match_parent" android:layout_height="wrap_content" android:layout_marginTop="1dp" android:paddingStart="2dp" android:paddingEnd="1dp" android:textSize="9sp" android:maxLines="1" android:ellipsize="none" android:visibility="invisible" />
 <TextView android:id="@+id/me10_6" android:layout_width="match_parent" android:layout_height="wrap_content" android:layout_marginTop="1dp" android:paddingStart="2dp" android:paddingEnd="1dp" android:textSize="9sp" android:maxLines="1" android:ellipsize="none" android:visibility="invisible" />
 <TextView android:id="@+id/me10_7" android:layout_width="match_parent" android:layout_height="wrap_content" android:layout_marginTop="1dp" android:paddingStart="2dp" android:paddingEnd="1dp" android:textSize="9sp" android:maxLines="1" android:ellipsize="none" android:visibility="invisible" />
-<TextView android:id="@+id/mm10" android:layout_width="match_parent" android:layout_height="wrap_content" android:gravity="center" android:textSize="9sp" android:textColor="#5f6368" android:visibility="gone" />
+<TextView android:id="@+id/mm10" android:layout_width="match_parent" android:layout_height="wrap_content" android:gravity="center" android:textSize="9sp" android:textColor="@color/w_sub" android:visibility="gone" />
 </LinearLayout>
 <LinearLayout android:id="@+id/mc11" android:layout_width="0dp" android:layout_height="match_parent" android:layout_weight="1" android:orientation="vertical" android:gravity="center_horizontal" android:paddingStart="1dp" android:paddingEnd="1dp">
-<TextView android:id="@+id/md11" android:layout_width="22dp" android:layout_height="22dp" android:gravity="center" android:textSize="11.5sp" android:textColor="#1f1f1f" />
+<TextView android:id="@+id/md11" android:layout_width="22dp" android:layout_height="22dp" android:gravity="center" android:textSize="11.5sp" android:textColor="@color/w_text" />
 <TextView android:id="@+id/me11_0" android:layout_width="match_parent" android:layout_height="wrap_content" android:layout_marginTop="1dp" android:paddingStart="2dp" android:paddingEnd="1dp" android:textSize="9sp" android:maxLines="1" android:ellipsize="none" android:visibility="invisible" />
 <TextView android:id="@+id/me11_1" android:layout_width="match_parent" android:layout_height="wrap_content" android:layout_marginTop="1dp" android:paddingStart="2dp" android:paddingEnd="1dp" android:textSize="9sp" android:maxLines="1" android:ellipsize="none" android:visibility="invisible" />
 <TextView android:id="@+id/me11_2" android:layout_width="match_parent" android:layout_height="wrap_content" android:layout_marginTop="1dp" android:paddingStart="2dp" android:paddingEnd="1dp" android:textSize="9sp" android:maxLines="1" android:ellipsize="none" android:visibility="invisible" />
@@ -1208,10 +1209,10 @@ cat > $R/layout/widget_month.xml <<'EOF'
 <TextView android:id="@+id/me11_5" android:layout_width="match_parent" android:layout_height="wrap_content" android:layout_marginTop="1dp" android:paddingStart="2dp" android:paddingEnd="1dp" android:textSize="9sp" android:maxLines="1" android:ellipsize="none" android:visibility="invisible" />
 <TextView android:id="@+id/me11_6" android:layout_width="match_parent" android:layout_height="wrap_content" android:layout_marginTop="1dp" android:paddingStart="2dp" android:paddingEnd="1dp" android:textSize="9sp" android:maxLines="1" android:ellipsize="none" android:visibility="invisible" />
 <TextView android:id="@+id/me11_7" android:layout_width="match_parent" android:layout_height="wrap_content" android:layout_marginTop="1dp" android:paddingStart="2dp" android:paddingEnd="1dp" android:textSize="9sp" android:maxLines="1" android:ellipsize="none" android:visibility="invisible" />
-<TextView android:id="@+id/mm11" android:layout_width="match_parent" android:layout_height="wrap_content" android:gravity="center" android:textSize="9sp" android:textColor="#5f6368" android:visibility="gone" />
+<TextView android:id="@+id/mm11" android:layout_width="match_parent" android:layout_height="wrap_content" android:gravity="center" android:textSize="9sp" android:textColor="@color/w_sub" android:visibility="gone" />
 </LinearLayout>
 <LinearLayout android:id="@+id/mc12" android:layout_width="0dp" android:layout_height="match_parent" android:layout_weight="1" android:orientation="vertical" android:gravity="center_horizontal" android:paddingStart="1dp" android:paddingEnd="1dp">
-<TextView android:id="@+id/md12" android:layout_width="22dp" android:layout_height="22dp" android:gravity="center" android:textSize="11.5sp" android:textColor="#1f1f1f" />
+<TextView android:id="@+id/md12" android:layout_width="22dp" android:layout_height="22dp" android:gravity="center" android:textSize="11.5sp" android:textColor="@color/w_text" />
 <TextView android:id="@+id/me12_0" android:layout_width="match_parent" android:layout_height="wrap_content" android:layout_marginTop="1dp" android:paddingStart="2dp" android:paddingEnd="1dp" android:textSize="9sp" android:maxLines="1" android:ellipsize="none" android:visibility="invisible" />
 <TextView android:id="@+id/me12_1" android:layout_width="match_parent" android:layout_height="wrap_content" android:layout_marginTop="1dp" android:paddingStart="2dp" android:paddingEnd="1dp" android:textSize="9sp" android:maxLines="1" android:ellipsize="none" android:visibility="invisible" />
 <TextView android:id="@+id/me12_2" android:layout_width="match_parent" android:layout_height="wrap_content" android:layout_marginTop="1dp" android:paddingStart="2dp" android:paddingEnd="1dp" android:textSize="9sp" android:maxLines="1" android:ellipsize="none" android:visibility="invisible" />
@@ -1220,10 +1221,10 @@ cat > $R/layout/widget_month.xml <<'EOF'
 <TextView android:id="@+id/me12_5" android:layout_width="match_parent" android:layout_height="wrap_content" android:layout_marginTop="1dp" android:paddingStart="2dp" android:paddingEnd="1dp" android:textSize="9sp" android:maxLines="1" android:ellipsize="none" android:visibility="invisible" />
 <TextView android:id="@+id/me12_6" android:layout_width="match_parent" android:layout_height="wrap_content" android:layout_marginTop="1dp" android:paddingStart="2dp" android:paddingEnd="1dp" android:textSize="9sp" android:maxLines="1" android:ellipsize="none" android:visibility="invisible" />
 <TextView android:id="@+id/me12_7" android:layout_width="match_parent" android:layout_height="wrap_content" android:layout_marginTop="1dp" android:paddingStart="2dp" android:paddingEnd="1dp" android:textSize="9sp" android:maxLines="1" android:ellipsize="none" android:visibility="invisible" />
-<TextView android:id="@+id/mm12" android:layout_width="match_parent" android:layout_height="wrap_content" android:gravity="center" android:textSize="9sp" android:textColor="#5f6368" android:visibility="gone" />
+<TextView android:id="@+id/mm12" android:layout_width="match_parent" android:layout_height="wrap_content" android:gravity="center" android:textSize="9sp" android:textColor="@color/w_sub" android:visibility="gone" />
 </LinearLayout>
 <LinearLayout android:id="@+id/mc13" android:layout_width="0dp" android:layout_height="match_parent" android:layout_weight="1" android:orientation="vertical" android:gravity="center_horizontal" android:paddingStart="1dp" android:paddingEnd="1dp">
-<TextView android:id="@+id/md13" android:layout_width="22dp" android:layout_height="22dp" android:gravity="center" android:textSize="11.5sp" android:textColor="#1f1f1f" />
+<TextView android:id="@+id/md13" android:layout_width="22dp" android:layout_height="22dp" android:gravity="center" android:textSize="11.5sp" android:textColor="@color/w_text" />
 <TextView android:id="@+id/me13_0" android:layout_width="match_parent" android:layout_height="wrap_content" android:layout_marginTop="1dp" android:paddingStart="2dp" android:paddingEnd="1dp" android:textSize="9sp" android:maxLines="1" android:ellipsize="none" android:visibility="invisible" />
 <TextView android:id="@+id/me13_1" android:layout_width="match_parent" android:layout_height="wrap_content" android:layout_marginTop="1dp" android:paddingStart="2dp" android:paddingEnd="1dp" android:textSize="9sp" android:maxLines="1" android:ellipsize="none" android:visibility="invisible" />
 <TextView android:id="@+id/me13_2" android:layout_width="match_parent" android:layout_height="wrap_content" android:layout_marginTop="1dp" android:paddingStart="2dp" android:paddingEnd="1dp" android:textSize="9sp" android:maxLines="1" android:ellipsize="none" android:visibility="invisible" />
@@ -1232,12 +1233,12 @@ cat > $R/layout/widget_month.xml <<'EOF'
 <TextView android:id="@+id/me13_5" android:layout_width="match_parent" android:layout_height="wrap_content" android:layout_marginTop="1dp" android:paddingStart="2dp" android:paddingEnd="1dp" android:textSize="9sp" android:maxLines="1" android:ellipsize="none" android:visibility="invisible" />
 <TextView android:id="@+id/me13_6" android:layout_width="match_parent" android:layout_height="wrap_content" android:layout_marginTop="1dp" android:paddingStart="2dp" android:paddingEnd="1dp" android:textSize="9sp" android:maxLines="1" android:ellipsize="none" android:visibility="invisible" />
 <TextView android:id="@+id/me13_7" android:layout_width="match_parent" android:layout_height="wrap_content" android:layout_marginTop="1dp" android:paddingStart="2dp" android:paddingEnd="1dp" android:textSize="9sp" android:maxLines="1" android:ellipsize="none" android:visibility="invisible" />
-<TextView android:id="@+id/mm13" android:layout_width="match_parent" android:layout_height="wrap_content" android:gravity="center" android:textSize="9sp" android:textColor="#5f6368" android:visibility="gone" />
+<TextView android:id="@+id/mm13" android:layout_width="match_parent" android:layout_height="wrap_content" android:gravity="center" android:textSize="9sp" android:textColor="@color/w_sub" android:visibility="gone" />
 </LinearLayout>
 </LinearLayout>
 <LinearLayout android:id="@+id/mrow2" android:layout_width="match_parent" android:layout_height="0dp" android:layout_weight="1" android:orientation="horizontal">
 <LinearLayout android:id="@+id/mc14" android:layout_width="0dp" android:layout_height="match_parent" android:layout_weight="1" android:orientation="vertical" android:gravity="center_horizontal" android:paddingStart="1dp" android:paddingEnd="1dp">
-<TextView android:id="@+id/md14" android:layout_width="22dp" android:layout_height="22dp" android:gravity="center" android:textSize="11.5sp" android:textColor="#1f1f1f" />
+<TextView android:id="@+id/md14" android:layout_width="22dp" android:layout_height="22dp" android:gravity="center" android:textSize="11.5sp" android:textColor="@color/w_text" />
 <TextView android:id="@+id/me14_0" android:layout_width="match_parent" android:layout_height="wrap_content" android:layout_marginTop="1dp" android:paddingStart="2dp" android:paddingEnd="1dp" android:textSize="9sp" android:maxLines="1" android:ellipsize="none" android:visibility="invisible" />
 <TextView android:id="@+id/me14_1" android:layout_width="match_parent" android:layout_height="wrap_content" android:layout_marginTop="1dp" android:paddingStart="2dp" android:paddingEnd="1dp" android:textSize="9sp" android:maxLines="1" android:ellipsize="none" android:visibility="invisible" />
 <TextView android:id="@+id/me14_2" android:layout_width="match_parent" android:layout_height="wrap_content" android:layout_marginTop="1dp" android:paddingStart="2dp" android:paddingEnd="1dp" android:textSize="9sp" android:maxLines="1" android:ellipsize="none" android:visibility="invisible" />
@@ -1246,10 +1247,10 @@ cat > $R/layout/widget_month.xml <<'EOF'
 <TextView android:id="@+id/me14_5" android:layout_width="match_parent" android:layout_height="wrap_content" android:layout_marginTop="1dp" android:paddingStart="2dp" android:paddingEnd="1dp" android:textSize="9sp" android:maxLines="1" android:ellipsize="none" android:visibility="invisible" />
 <TextView android:id="@+id/me14_6" android:layout_width="match_parent" android:layout_height="wrap_content" android:layout_marginTop="1dp" android:paddingStart="2dp" android:paddingEnd="1dp" android:textSize="9sp" android:maxLines="1" android:ellipsize="none" android:visibility="invisible" />
 <TextView android:id="@+id/me14_7" android:layout_width="match_parent" android:layout_height="wrap_content" android:layout_marginTop="1dp" android:paddingStart="2dp" android:paddingEnd="1dp" android:textSize="9sp" android:maxLines="1" android:ellipsize="none" android:visibility="invisible" />
-<TextView android:id="@+id/mm14" android:layout_width="match_parent" android:layout_height="wrap_content" android:gravity="center" android:textSize="9sp" android:textColor="#5f6368" android:visibility="gone" />
+<TextView android:id="@+id/mm14" android:layout_width="match_parent" android:layout_height="wrap_content" android:gravity="center" android:textSize="9sp" android:textColor="@color/w_sub" android:visibility="gone" />
 </LinearLayout>
 <LinearLayout android:id="@+id/mc15" android:layout_width="0dp" android:layout_height="match_parent" android:layout_weight="1" android:orientation="vertical" android:gravity="center_horizontal" android:paddingStart="1dp" android:paddingEnd="1dp">
-<TextView android:id="@+id/md15" android:layout_width="22dp" android:layout_height="22dp" android:gravity="center" android:textSize="11.5sp" android:textColor="#1f1f1f" />
+<TextView android:id="@+id/md15" android:layout_width="22dp" android:layout_height="22dp" android:gravity="center" android:textSize="11.5sp" android:textColor="@color/w_text" />
 <TextView android:id="@+id/me15_0" android:layout_width="match_parent" android:layout_height="wrap_content" android:layout_marginTop="1dp" android:paddingStart="2dp" android:paddingEnd="1dp" android:textSize="9sp" android:maxLines="1" android:ellipsize="none" android:visibility="invisible" />
 <TextView android:id="@+id/me15_1" android:layout_width="match_parent" android:layout_height="wrap_content" android:layout_marginTop="1dp" android:paddingStart="2dp" android:paddingEnd="1dp" android:textSize="9sp" android:maxLines="1" android:ellipsize="none" android:visibility="invisible" />
 <TextView android:id="@+id/me15_2" android:layout_width="match_parent" android:layout_height="wrap_content" android:layout_marginTop="1dp" android:paddingStart="2dp" android:paddingEnd="1dp" android:textSize="9sp" android:maxLines="1" android:ellipsize="none" android:visibility="invisible" />
@@ -1258,10 +1259,10 @@ cat > $R/layout/widget_month.xml <<'EOF'
 <TextView android:id="@+id/me15_5" android:layout_width="match_parent" android:layout_height="wrap_content" android:layout_marginTop="1dp" android:paddingStart="2dp" android:paddingEnd="1dp" android:textSize="9sp" android:maxLines="1" android:ellipsize="none" android:visibility="invisible" />
 <TextView android:id="@+id/me15_6" android:layout_width="match_parent" android:layout_height="wrap_content" android:layout_marginTop="1dp" android:paddingStart="2dp" android:paddingEnd="1dp" android:textSize="9sp" android:maxLines="1" android:ellipsize="none" android:visibility="invisible" />
 <TextView android:id="@+id/me15_7" android:layout_width="match_parent" android:layout_height="wrap_content" android:layout_marginTop="1dp" android:paddingStart="2dp" android:paddingEnd="1dp" android:textSize="9sp" android:maxLines="1" android:ellipsize="none" android:visibility="invisible" />
-<TextView android:id="@+id/mm15" android:layout_width="match_parent" android:layout_height="wrap_content" android:gravity="center" android:textSize="9sp" android:textColor="#5f6368" android:visibility="gone" />
+<TextView android:id="@+id/mm15" android:layout_width="match_parent" android:layout_height="wrap_content" android:gravity="center" android:textSize="9sp" android:textColor="@color/w_sub" android:visibility="gone" />
 </LinearLayout>
 <LinearLayout android:id="@+id/mc16" android:layout_width="0dp" android:layout_height="match_parent" android:layout_weight="1" android:orientation="vertical" android:gravity="center_horizontal" android:paddingStart="1dp" android:paddingEnd="1dp">
-<TextView android:id="@+id/md16" android:layout_width="22dp" android:layout_height="22dp" android:gravity="center" android:textSize="11.5sp" android:textColor="#1f1f1f" />
+<TextView android:id="@+id/md16" android:layout_width="22dp" android:layout_height="22dp" android:gravity="center" android:textSize="11.5sp" android:textColor="@color/w_text" />
 <TextView android:id="@+id/me16_0" android:layout_width="match_parent" android:layout_height="wrap_content" android:layout_marginTop="1dp" android:paddingStart="2dp" android:paddingEnd="1dp" android:textSize="9sp" android:maxLines="1" android:ellipsize="none" android:visibility="invisible" />
 <TextView android:id="@+id/me16_1" android:layout_width="match_parent" android:layout_height="wrap_content" android:layout_marginTop="1dp" android:paddingStart="2dp" android:paddingEnd="1dp" android:textSize="9sp" android:maxLines="1" android:ellipsize="none" android:visibility="invisible" />
 <TextView android:id="@+id/me16_2" android:layout_width="match_parent" android:layout_height="wrap_content" android:layout_marginTop="1dp" android:paddingStart="2dp" android:paddingEnd="1dp" android:textSize="9sp" android:maxLines="1" android:ellipsize="none" android:visibility="invisible" />
@@ -1270,10 +1271,10 @@ cat > $R/layout/widget_month.xml <<'EOF'
 <TextView android:id="@+id/me16_5" android:layout_width="match_parent" android:layout_height="wrap_content" android:layout_marginTop="1dp" android:paddingStart="2dp" android:paddingEnd="1dp" android:textSize="9sp" android:maxLines="1" android:ellipsize="none" android:visibility="invisible" />
 <TextView android:id="@+id/me16_6" android:layout_width="match_parent" android:layout_height="wrap_content" android:layout_marginTop="1dp" android:paddingStart="2dp" android:paddingEnd="1dp" android:textSize="9sp" android:maxLines="1" android:ellipsize="none" android:visibility="invisible" />
 <TextView android:id="@+id/me16_7" android:layout_width="match_parent" android:layout_height="wrap_content" android:layout_marginTop="1dp" android:paddingStart="2dp" android:paddingEnd="1dp" android:textSize="9sp" android:maxLines="1" android:ellipsize="none" android:visibility="invisible" />
-<TextView android:id="@+id/mm16" android:layout_width="match_parent" android:layout_height="wrap_content" android:gravity="center" android:textSize="9sp" android:textColor="#5f6368" android:visibility="gone" />
+<TextView android:id="@+id/mm16" android:layout_width="match_parent" android:layout_height="wrap_content" android:gravity="center" android:textSize="9sp" android:textColor="@color/w_sub" android:visibility="gone" />
 </LinearLayout>
 <LinearLayout android:id="@+id/mc17" android:layout_width="0dp" android:layout_height="match_parent" android:layout_weight="1" android:orientation="vertical" android:gravity="center_horizontal" android:paddingStart="1dp" android:paddingEnd="1dp">
-<TextView android:id="@+id/md17" android:layout_width="22dp" android:layout_height="22dp" android:gravity="center" android:textSize="11.5sp" android:textColor="#1f1f1f" />
+<TextView android:id="@+id/md17" android:layout_width="22dp" android:layout_height="22dp" android:gravity="center" android:textSize="11.5sp" android:textColor="@color/w_text" />
 <TextView android:id="@+id/me17_0" android:layout_width="match_parent" android:layout_height="wrap_content" android:layout_marginTop="1dp" android:paddingStart="2dp" android:paddingEnd="1dp" android:textSize="9sp" android:maxLines="1" android:ellipsize="none" android:visibility="invisible" />
 <TextView android:id="@+id/me17_1" android:layout_width="match_parent" android:layout_height="wrap_content" android:layout_marginTop="1dp" android:paddingStart="2dp" android:paddingEnd="1dp" android:textSize="9sp" android:maxLines="1" android:ellipsize="none" android:visibility="invisible" />
 <TextView android:id="@+id/me17_2" android:layout_width="match_parent" android:layout_height="wrap_content" android:layout_marginTop="1dp" android:paddingStart="2dp" android:paddingEnd="1dp" android:textSize="9sp" android:maxLines="1" android:ellipsize="none" android:visibility="invisible" />
@@ -1282,10 +1283,10 @@ cat > $R/layout/widget_month.xml <<'EOF'
 <TextView android:id="@+id/me17_5" android:layout_width="match_parent" android:layout_height="wrap_content" android:layout_marginTop="1dp" android:paddingStart="2dp" android:paddingEnd="1dp" android:textSize="9sp" android:maxLines="1" android:ellipsize="none" android:visibility="invisible" />
 <TextView android:id="@+id/me17_6" android:layout_width="match_parent" android:layout_height="wrap_content" android:layout_marginTop="1dp" android:paddingStart="2dp" android:paddingEnd="1dp" android:textSize="9sp" android:maxLines="1" android:ellipsize="none" android:visibility="invisible" />
 <TextView android:id="@+id/me17_7" android:layout_width="match_parent" android:layout_height="wrap_content" android:layout_marginTop="1dp" android:paddingStart="2dp" android:paddingEnd="1dp" android:textSize="9sp" android:maxLines="1" android:ellipsize="none" android:visibility="invisible" />
-<TextView android:id="@+id/mm17" android:layout_width="match_parent" android:layout_height="wrap_content" android:gravity="center" android:textSize="9sp" android:textColor="#5f6368" android:visibility="gone" />
+<TextView android:id="@+id/mm17" android:layout_width="match_parent" android:layout_height="wrap_content" android:gravity="center" android:textSize="9sp" android:textColor="@color/w_sub" android:visibility="gone" />
 </LinearLayout>
 <LinearLayout android:id="@+id/mc18" android:layout_width="0dp" android:layout_height="match_parent" android:layout_weight="1" android:orientation="vertical" android:gravity="center_horizontal" android:paddingStart="1dp" android:paddingEnd="1dp">
-<TextView android:id="@+id/md18" android:layout_width="22dp" android:layout_height="22dp" android:gravity="center" android:textSize="11.5sp" android:textColor="#1f1f1f" />
+<TextView android:id="@+id/md18" android:layout_width="22dp" android:layout_height="22dp" android:gravity="center" android:textSize="11.5sp" android:textColor="@color/w_text" />
 <TextView android:id="@+id/me18_0" android:layout_width="match_parent" android:layout_height="wrap_content" android:layout_marginTop="1dp" android:paddingStart="2dp" android:paddingEnd="1dp" android:textSize="9sp" android:maxLines="1" android:ellipsize="none" android:visibility="invisible" />
 <TextView android:id="@+id/me18_1" android:layout_width="match_parent" android:layout_height="wrap_content" android:layout_marginTop="1dp" android:paddingStart="2dp" android:paddingEnd="1dp" android:textSize="9sp" android:maxLines="1" android:ellipsize="none" android:visibility="invisible" />
 <TextView android:id="@+id/me18_2" android:layout_width="match_parent" android:layout_height="wrap_content" android:layout_marginTop="1dp" android:paddingStart="2dp" android:paddingEnd="1dp" android:textSize="9sp" android:maxLines="1" android:ellipsize="none" android:visibility="invisible" />
@@ -1294,10 +1295,10 @@ cat > $R/layout/widget_month.xml <<'EOF'
 <TextView android:id="@+id/me18_5" android:layout_width="match_parent" android:layout_height="wrap_content" android:layout_marginTop="1dp" android:paddingStart="2dp" android:paddingEnd="1dp" android:textSize="9sp" android:maxLines="1" android:ellipsize="none" android:visibility="invisible" />
 <TextView android:id="@+id/me18_6" android:layout_width="match_parent" android:layout_height="wrap_content" android:layout_marginTop="1dp" android:paddingStart="2dp" android:paddingEnd="1dp" android:textSize="9sp" android:maxLines="1" android:ellipsize="none" android:visibility="invisible" />
 <TextView android:id="@+id/me18_7" android:layout_width="match_parent" android:layout_height="wrap_content" android:layout_marginTop="1dp" android:paddingStart="2dp" android:paddingEnd="1dp" android:textSize="9sp" android:maxLines="1" android:ellipsize="none" android:visibility="invisible" />
-<TextView android:id="@+id/mm18" android:layout_width="match_parent" android:layout_height="wrap_content" android:gravity="center" android:textSize="9sp" android:textColor="#5f6368" android:visibility="gone" />
+<TextView android:id="@+id/mm18" android:layout_width="match_parent" android:layout_height="wrap_content" android:gravity="center" android:textSize="9sp" android:textColor="@color/w_sub" android:visibility="gone" />
 </LinearLayout>
 <LinearLayout android:id="@+id/mc19" android:layout_width="0dp" android:layout_height="match_parent" android:layout_weight="1" android:orientation="vertical" android:gravity="center_horizontal" android:paddingStart="1dp" android:paddingEnd="1dp">
-<TextView android:id="@+id/md19" android:layout_width="22dp" android:layout_height="22dp" android:gravity="center" android:textSize="11.5sp" android:textColor="#1f1f1f" />
+<TextView android:id="@+id/md19" android:layout_width="22dp" android:layout_height="22dp" android:gravity="center" android:textSize="11.5sp" android:textColor="@color/w_text" />
 <TextView android:id="@+id/me19_0" android:layout_width="match_parent" android:layout_height="wrap_content" android:layout_marginTop="1dp" android:paddingStart="2dp" android:paddingEnd="1dp" android:textSize="9sp" android:maxLines="1" android:ellipsize="none" android:visibility="invisible" />
 <TextView android:id="@+id/me19_1" android:layout_width="match_parent" android:layout_height="wrap_content" android:layout_marginTop="1dp" android:paddingStart="2dp" android:paddingEnd="1dp" android:textSize="9sp" android:maxLines="1" android:ellipsize="none" android:visibility="invisible" />
 <TextView android:id="@+id/me19_2" android:layout_width="match_parent" android:layout_height="wrap_content" android:layout_marginTop="1dp" android:paddingStart="2dp" android:paddingEnd="1dp" android:textSize="9sp" android:maxLines="1" android:ellipsize="none" android:visibility="invisible" />
@@ -1306,10 +1307,10 @@ cat > $R/layout/widget_month.xml <<'EOF'
 <TextView android:id="@+id/me19_5" android:layout_width="match_parent" android:layout_height="wrap_content" android:layout_marginTop="1dp" android:paddingStart="2dp" android:paddingEnd="1dp" android:textSize="9sp" android:maxLines="1" android:ellipsize="none" android:visibility="invisible" />
 <TextView android:id="@+id/me19_6" android:layout_width="match_parent" android:layout_height="wrap_content" android:layout_marginTop="1dp" android:paddingStart="2dp" android:paddingEnd="1dp" android:textSize="9sp" android:maxLines="1" android:ellipsize="none" android:visibility="invisible" />
 <TextView android:id="@+id/me19_7" android:layout_width="match_parent" android:layout_height="wrap_content" android:layout_marginTop="1dp" android:paddingStart="2dp" android:paddingEnd="1dp" android:textSize="9sp" android:maxLines="1" android:ellipsize="none" android:visibility="invisible" />
-<TextView android:id="@+id/mm19" android:layout_width="match_parent" android:layout_height="wrap_content" android:gravity="center" android:textSize="9sp" android:textColor="#5f6368" android:visibility="gone" />
+<TextView android:id="@+id/mm19" android:layout_width="match_parent" android:layout_height="wrap_content" android:gravity="center" android:textSize="9sp" android:textColor="@color/w_sub" android:visibility="gone" />
 </LinearLayout>
 <LinearLayout android:id="@+id/mc20" android:layout_width="0dp" android:layout_height="match_parent" android:layout_weight="1" android:orientation="vertical" android:gravity="center_horizontal" android:paddingStart="1dp" android:paddingEnd="1dp">
-<TextView android:id="@+id/md20" android:layout_width="22dp" android:layout_height="22dp" android:gravity="center" android:textSize="11.5sp" android:textColor="#1f1f1f" />
+<TextView android:id="@+id/md20" android:layout_width="22dp" android:layout_height="22dp" android:gravity="center" android:textSize="11.5sp" android:textColor="@color/w_text" />
 <TextView android:id="@+id/me20_0" android:layout_width="match_parent" android:layout_height="wrap_content" android:layout_marginTop="1dp" android:paddingStart="2dp" android:paddingEnd="1dp" android:textSize="9sp" android:maxLines="1" android:ellipsize="none" android:visibility="invisible" />
 <TextView android:id="@+id/me20_1" android:layout_width="match_parent" android:layout_height="wrap_content" android:layout_marginTop="1dp" android:paddingStart="2dp" android:paddingEnd="1dp" android:textSize="9sp" android:maxLines="1" android:ellipsize="none" android:visibility="invisible" />
 <TextView android:id="@+id/me20_2" android:layout_width="match_parent" android:layout_height="wrap_content" android:layout_marginTop="1dp" android:paddingStart="2dp" android:paddingEnd="1dp" android:textSize="9sp" android:maxLines="1" android:ellipsize="none" android:visibility="invisible" />
@@ -1318,12 +1319,12 @@ cat > $R/layout/widget_month.xml <<'EOF'
 <TextView android:id="@+id/me20_5" android:layout_width="match_parent" android:layout_height="wrap_content" android:layout_marginTop="1dp" android:paddingStart="2dp" android:paddingEnd="1dp" android:textSize="9sp" android:maxLines="1" android:ellipsize="none" android:visibility="invisible" />
 <TextView android:id="@+id/me20_6" android:layout_width="match_parent" android:layout_height="wrap_content" android:layout_marginTop="1dp" android:paddingStart="2dp" android:paddingEnd="1dp" android:textSize="9sp" android:maxLines="1" android:ellipsize="none" android:visibility="invisible" />
 <TextView android:id="@+id/me20_7" android:layout_width="match_parent" android:layout_height="wrap_content" android:layout_marginTop="1dp" android:paddingStart="2dp" android:paddingEnd="1dp" android:textSize="9sp" android:maxLines="1" android:ellipsize="none" android:visibility="invisible" />
-<TextView android:id="@+id/mm20" android:layout_width="match_parent" android:layout_height="wrap_content" android:gravity="center" android:textSize="9sp" android:textColor="#5f6368" android:visibility="gone" />
+<TextView android:id="@+id/mm20" android:layout_width="match_parent" android:layout_height="wrap_content" android:gravity="center" android:textSize="9sp" android:textColor="@color/w_sub" android:visibility="gone" />
 </LinearLayout>
 </LinearLayout>
 <LinearLayout android:id="@+id/mrow3" android:layout_width="match_parent" android:layout_height="0dp" android:layout_weight="1" android:orientation="horizontal">
 <LinearLayout android:id="@+id/mc21" android:layout_width="0dp" android:layout_height="match_parent" android:layout_weight="1" android:orientation="vertical" android:gravity="center_horizontal" android:paddingStart="1dp" android:paddingEnd="1dp">
-<TextView android:id="@+id/md21" android:layout_width="22dp" android:layout_height="22dp" android:gravity="center" android:textSize="11.5sp" android:textColor="#1f1f1f" />
+<TextView android:id="@+id/md21" android:layout_width="22dp" android:layout_height="22dp" android:gravity="center" android:textSize="11.5sp" android:textColor="@color/w_text" />
 <TextView android:id="@+id/me21_0" android:layout_width="match_parent" android:layout_height="wrap_content" android:layout_marginTop="1dp" android:paddingStart="2dp" android:paddingEnd="1dp" android:textSize="9sp" android:maxLines="1" android:ellipsize="none" android:visibility="invisible" />
 <TextView android:id="@+id/me21_1" android:layout_width="match_parent" android:layout_height="wrap_content" android:layout_marginTop="1dp" android:paddingStart="2dp" android:paddingEnd="1dp" android:textSize="9sp" android:maxLines="1" android:ellipsize="none" android:visibility="invisible" />
 <TextView android:id="@+id/me21_2" android:layout_width="match_parent" android:layout_height="wrap_content" android:layout_marginTop="1dp" android:paddingStart="2dp" android:paddingEnd="1dp" android:textSize="9sp" android:maxLines="1" android:ellipsize="none" android:visibility="invisible" />
@@ -1332,10 +1333,10 @@ cat > $R/layout/widget_month.xml <<'EOF'
 <TextView android:id="@+id/me21_5" android:layout_width="match_parent" android:layout_height="wrap_content" android:layout_marginTop="1dp" android:paddingStart="2dp" android:paddingEnd="1dp" android:textSize="9sp" android:maxLines="1" android:ellipsize="none" android:visibility="invisible" />
 <TextView android:id="@+id/me21_6" android:layout_width="match_parent" android:layout_height="wrap_content" android:layout_marginTop="1dp" android:paddingStart="2dp" android:paddingEnd="1dp" android:textSize="9sp" android:maxLines="1" android:ellipsize="none" android:visibility="invisible" />
 <TextView android:id="@+id/me21_7" android:layout_width="match_parent" android:layout_height="wrap_content" android:layout_marginTop="1dp" android:paddingStart="2dp" android:paddingEnd="1dp" android:textSize="9sp" android:maxLines="1" android:ellipsize="none" android:visibility="invisible" />
-<TextView android:id="@+id/mm21" android:layout_width="match_parent" android:layout_height="wrap_content" android:gravity="center" android:textSize="9sp" android:textColor="#5f6368" android:visibility="gone" />
+<TextView android:id="@+id/mm21" android:layout_width="match_parent" android:layout_height="wrap_content" android:gravity="center" android:textSize="9sp" android:textColor="@color/w_sub" android:visibility="gone" />
 </LinearLayout>
 <LinearLayout android:id="@+id/mc22" android:layout_width="0dp" android:layout_height="match_parent" android:layout_weight="1" android:orientation="vertical" android:gravity="center_horizontal" android:paddingStart="1dp" android:paddingEnd="1dp">
-<TextView android:id="@+id/md22" android:layout_width="22dp" android:layout_height="22dp" android:gravity="center" android:textSize="11.5sp" android:textColor="#1f1f1f" />
+<TextView android:id="@+id/md22" android:layout_width="22dp" android:layout_height="22dp" android:gravity="center" android:textSize="11.5sp" android:textColor="@color/w_text" />
 <TextView android:id="@+id/me22_0" android:layout_width="match_parent" android:layout_height="wrap_content" android:layout_marginTop="1dp" android:paddingStart="2dp" android:paddingEnd="1dp" android:textSize="9sp" android:maxLines="1" android:ellipsize="none" android:visibility="invisible" />
 <TextView android:id="@+id/me22_1" android:layout_width="match_parent" android:layout_height="wrap_content" android:layout_marginTop="1dp" android:paddingStart="2dp" android:paddingEnd="1dp" android:textSize="9sp" android:maxLines="1" android:ellipsize="none" android:visibility="invisible" />
 <TextView android:id="@+id/me22_2" android:layout_width="match_parent" android:layout_height="wrap_content" android:layout_marginTop="1dp" android:paddingStart="2dp" android:paddingEnd="1dp" android:textSize="9sp" android:maxLines="1" android:ellipsize="none" android:visibility="invisible" />
@@ -1344,10 +1345,10 @@ cat > $R/layout/widget_month.xml <<'EOF'
 <TextView android:id="@+id/me22_5" android:layout_width="match_parent" android:layout_height="wrap_content" android:layout_marginTop="1dp" android:paddingStart="2dp" android:paddingEnd="1dp" android:textSize="9sp" android:maxLines="1" android:ellipsize="none" android:visibility="invisible" />
 <TextView android:id="@+id/me22_6" android:layout_width="match_parent" android:layout_height="wrap_content" android:layout_marginTop="1dp" android:paddingStart="2dp" android:paddingEnd="1dp" android:textSize="9sp" android:maxLines="1" android:ellipsize="none" android:visibility="invisible" />
 <TextView android:id="@+id/me22_7" android:layout_width="match_parent" android:layout_height="wrap_content" android:layout_marginTop="1dp" android:paddingStart="2dp" android:paddingEnd="1dp" android:textSize="9sp" android:maxLines="1" android:ellipsize="none" android:visibility="invisible" />
-<TextView android:id="@+id/mm22" android:layout_width="match_parent" android:layout_height="wrap_content" android:gravity="center" android:textSize="9sp" android:textColor="#5f6368" android:visibility="gone" />
+<TextView android:id="@+id/mm22" android:layout_width="match_parent" android:layout_height="wrap_content" android:gravity="center" android:textSize="9sp" android:textColor="@color/w_sub" android:visibility="gone" />
 </LinearLayout>
 <LinearLayout android:id="@+id/mc23" android:layout_width="0dp" android:layout_height="match_parent" android:layout_weight="1" android:orientation="vertical" android:gravity="center_horizontal" android:paddingStart="1dp" android:paddingEnd="1dp">
-<TextView android:id="@+id/md23" android:layout_width="22dp" android:layout_height="22dp" android:gravity="center" android:textSize="11.5sp" android:textColor="#1f1f1f" />
+<TextView android:id="@+id/md23" android:layout_width="22dp" android:layout_height="22dp" android:gravity="center" android:textSize="11.5sp" android:textColor="@color/w_text" />
 <TextView android:id="@+id/me23_0" android:layout_width="match_parent" android:layout_height="wrap_content" android:layout_marginTop="1dp" android:paddingStart="2dp" android:paddingEnd="1dp" android:textSize="9sp" android:maxLines="1" android:ellipsize="none" android:visibility="invisible" />
 <TextView android:id="@+id/me23_1" android:layout_width="match_parent" android:layout_height="wrap_content" android:layout_marginTop="1dp" android:paddingStart="2dp" android:paddingEnd="1dp" android:textSize="9sp" android:maxLines="1" android:ellipsize="none" android:visibility="invisible" />
 <TextView android:id="@+id/me23_2" android:layout_width="match_parent" android:layout_height="wrap_content" android:layout_marginTop="1dp" android:paddingStart="2dp" android:paddingEnd="1dp" android:textSize="9sp" android:maxLines="1" android:ellipsize="none" android:visibility="invisible" />
@@ -1356,10 +1357,10 @@ cat > $R/layout/widget_month.xml <<'EOF'
 <TextView android:id="@+id/me23_5" android:layout_width="match_parent" android:layout_height="wrap_content" android:layout_marginTop="1dp" android:paddingStart="2dp" android:paddingEnd="1dp" android:textSize="9sp" android:maxLines="1" android:ellipsize="none" android:visibility="invisible" />
 <TextView android:id="@+id/me23_6" android:layout_width="match_parent" android:layout_height="wrap_content" android:layout_marginTop="1dp" android:paddingStart="2dp" android:paddingEnd="1dp" android:textSize="9sp" android:maxLines="1" android:ellipsize="none" android:visibility="invisible" />
 <TextView android:id="@+id/me23_7" android:layout_width="match_parent" android:layout_height="wrap_content" android:layout_marginTop="1dp" android:paddingStart="2dp" android:paddingEnd="1dp" android:textSize="9sp" android:maxLines="1" android:ellipsize="none" android:visibility="invisible" />
-<TextView android:id="@+id/mm23" android:layout_width="match_parent" android:layout_height="wrap_content" android:gravity="center" android:textSize="9sp" android:textColor="#5f6368" android:visibility="gone" />
+<TextView android:id="@+id/mm23" android:layout_width="match_parent" android:layout_height="wrap_content" android:gravity="center" android:textSize="9sp" android:textColor="@color/w_sub" android:visibility="gone" />
 </LinearLayout>
 <LinearLayout android:id="@+id/mc24" android:layout_width="0dp" android:layout_height="match_parent" android:layout_weight="1" android:orientation="vertical" android:gravity="center_horizontal" android:paddingStart="1dp" android:paddingEnd="1dp">
-<TextView android:id="@+id/md24" android:layout_width="22dp" android:layout_height="22dp" android:gravity="center" android:textSize="11.5sp" android:textColor="#1f1f1f" />
+<TextView android:id="@+id/md24" android:layout_width="22dp" android:layout_height="22dp" android:gravity="center" android:textSize="11.5sp" android:textColor="@color/w_text" />
 <TextView android:id="@+id/me24_0" android:layout_width="match_parent" android:layout_height="wrap_content" android:layout_marginTop="1dp" android:paddingStart="2dp" android:paddingEnd="1dp" android:textSize="9sp" android:maxLines="1" android:ellipsize="none" android:visibility="invisible" />
 <TextView android:id="@+id/me24_1" android:layout_width="match_parent" android:layout_height="wrap_content" android:layout_marginTop="1dp" android:paddingStart="2dp" android:paddingEnd="1dp" android:textSize="9sp" android:maxLines="1" android:ellipsize="none" android:visibility="invisible" />
 <TextView android:id="@+id/me24_2" android:layout_width="match_parent" android:layout_height="wrap_content" android:layout_marginTop="1dp" android:paddingStart="2dp" android:paddingEnd="1dp" android:textSize="9sp" android:maxLines="1" android:ellipsize="none" android:visibility="invisible" />
@@ -1368,10 +1369,10 @@ cat > $R/layout/widget_month.xml <<'EOF'
 <TextView android:id="@+id/me24_5" android:layout_width="match_parent" android:layout_height="wrap_content" android:layout_marginTop="1dp" android:paddingStart="2dp" android:paddingEnd="1dp" android:textSize="9sp" android:maxLines="1" android:ellipsize="none" android:visibility="invisible" />
 <TextView android:id="@+id/me24_6" android:layout_width="match_parent" android:layout_height="wrap_content" android:layout_marginTop="1dp" android:paddingStart="2dp" android:paddingEnd="1dp" android:textSize="9sp" android:maxLines="1" android:ellipsize="none" android:visibility="invisible" />
 <TextView android:id="@+id/me24_7" android:layout_width="match_parent" android:layout_height="wrap_content" android:layout_marginTop="1dp" android:paddingStart="2dp" android:paddingEnd="1dp" android:textSize="9sp" android:maxLines="1" android:ellipsize="none" android:visibility="invisible" />
-<TextView android:id="@+id/mm24" android:layout_width="match_parent" android:layout_height="wrap_content" android:gravity="center" android:textSize="9sp" android:textColor="#5f6368" android:visibility="gone" />
+<TextView android:id="@+id/mm24" android:layout_width="match_parent" android:layout_height="wrap_content" android:gravity="center" android:textSize="9sp" android:textColor="@color/w_sub" android:visibility="gone" />
 </LinearLayout>
 <LinearLayout android:id="@+id/mc25" android:layout_width="0dp" android:layout_height="match_parent" android:layout_weight="1" android:orientation="vertical" android:gravity="center_horizontal" android:paddingStart="1dp" android:paddingEnd="1dp">
-<TextView android:id="@+id/md25" android:layout_width="22dp" android:layout_height="22dp" android:gravity="center" android:textSize="11.5sp" android:textColor="#1f1f1f" />
+<TextView android:id="@+id/md25" android:layout_width="22dp" android:layout_height="22dp" android:gravity="center" android:textSize="11.5sp" android:textColor="@color/w_text" />
 <TextView android:id="@+id/me25_0" android:layout_width="match_parent" android:layout_height="wrap_content" android:layout_marginTop="1dp" android:paddingStart="2dp" android:paddingEnd="1dp" android:textSize="9sp" android:maxLines="1" android:ellipsize="none" android:visibility="invisible" />
 <TextView android:id="@+id/me25_1" android:layout_width="match_parent" android:layout_height="wrap_content" android:layout_marginTop="1dp" android:paddingStart="2dp" android:paddingEnd="1dp" android:textSize="9sp" android:maxLines="1" android:ellipsize="none" android:visibility="invisible" />
 <TextView android:id="@+id/me25_2" android:layout_width="match_parent" android:layout_height="wrap_content" android:layout_marginTop="1dp" android:paddingStart="2dp" android:paddingEnd="1dp" android:textSize="9sp" android:maxLines="1" android:ellipsize="none" android:visibility="invisible" />
@@ -1380,10 +1381,10 @@ cat > $R/layout/widget_month.xml <<'EOF'
 <TextView android:id="@+id/me25_5" android:layout_width="match_parent" android:layout_height="wrap_content" android:layout_marginTop="1dp" android:paddingStart="2dp" android:paddingEnd="1dp" android:textSize="9sp" android:maxLines="1" android:ellipsize="none" android:visibility="invisible" />
 <TextView android:id="@+id/me25_6" android:layout_width="match_parent" android:layout_height="wrap_content" android:layout_marginTop="1dp" android:paddingStart="2dp" android:paddingEnd="1dp" android:textSize="9sp" android:maxLines="1" android:ellipsize="none" android:visibility="invisible" />
 <TextView android:id="@+id/me25_7" android:layout_width="match_parent" android:layout_height="wrap_content" android:layout_marginTop="1dp" android:paddingStart="2dp" android:paddingEnd="1dp" android:textSize="9sp" android:maxLines="1" android:ellipsize="none" android:visibility="invisible" />
-<TextView android:id="@+id/mm25" android:layout_width="match_parent" android:layout_height="wrap_content" android:gravity="center" android:textSize="9sp" android:textColor="#5f6368" android:visibility="gone" />
+<TextView android:id="@+id/mm25" android:layout_width="match_parent" android:layout_height="wrap_content" android:gravity="center" android:textSize="9sp" android:textColor="@color/w_sub" android:visibility="gone" />
 </LinearLayout>
 <LinearLayout android:id="@+id/mc26" android:layout_width="0dp" android:layout_height="match_parent" android:layout_weight="1" android:orientation="vertical" android:gravity="center_horizontal" android:paddingStart="1dp" android:paddingEnd="1dp">
-<TextView android:id="@+id/md26" android:layout_width="22dp" android:layout_height="22dp" android:gravity="center" android:textSize="11.5sp" android:textColor="#1f1f1f" />
+<TextView android:id="@+id/md26" android:layout_width="22dp" android:layout_height="22dp" android:gravity="center" android:textSize="11.5sp" android:textColor="@color/w_text" />
 <TextView android:id="@+id/me26_0" android:layout_width="match_parent" android:layout_height="wrap_content" android:layout_marginTop="1dp" android:paddingStart="2dp" android:paddingEnd="1dp" android:textSize="9sp" android:maxLines="1" android:ellipsize="none" android:visibility="invisible" />
 <TextView android:id="@+id/me26_1" android:layout_width="match_parent" android:layout_height="wrap_content" android:layout_marginTop="1dp" android:paddingStart="2dp" android:paddingEnd="1dp" android:textSize="9sp" android:maxLines="1" android:ellipsize="none" android:visibility="invisible" />
 <TextView android:id="@+id/me26_2" android:layout_width="match_parent" android:layout_height="wrap_content" android:layout_marginTop="1dp" android:paddingStart="2dp" android:paddingEnd="1dp" android:textSize="9sp" android:maxLines="1" android:ellipsize="none" android:visibility="invisible" />
@@ -1392,10 +1393,10 @@ cat > $R/layout/widget_month.xml <<'EOF'
 <TextView android:id="@+id/me26_5" android:layout_width="match_parent" android:layout_height="wrap_content" android:layout_marginTop="1dp" android:paddingStart="2dp" android:paddingEnd="1dp" android:textSize="9sp" android:maxLines="1" android:ellipsize="none" android:visibility="invisible" />
 <TextView android:id="@+id/me26_6" android:layout_width="match_parent" android:layout_height="wrap_content" android:layout_marginTop="1dp" android:paddingStart="2dp" android:paddingEnd="1dp" android:textSize="9sp" android:maxLines="1" android:ellipsize="none" android:visibility="invisible" />
 <TextView android:id="@+id/me26_7" android:layout_width="match_parent" android:layout_height="wrap_content" android:layout_marginTop="1dp" android:paddingStart="2dp" android:paddingEnd="1dp" android:textSize="9sp" android:maxLines="1" android:ellipsize="none" android:visibility="invisible" />
-<TextView android:id="@+id/mm26" android:layout_width="match_parent" android:layout_height="wrap_content" android:gravity="center" android:textSize="9sp" android:textColor="#5f6368" android:visibility="gone" />
+<TextView android:id="@+id/mm26" android:layout_width="match_parent" android:layout_height="wrap_content" android:gravity="center" android:textSize="9sp" android:textColor="@color/w_sub" android:visibility="gone" />
 </LinearLayout>
 <LinearLayout android:id="@+id/mc27" android:layout_width="0dp" android:layout_height="match_parent" android:layout_weight="1" android:orientation="vertical" android:gravity="center_horizontal" android:paddingStart="1dp" android:paddingEnd="1dp">
-<TextView android:id="@+id/md27" android:layout_width="22dp" android:layout_height="22dp" android:gravity="center" android:textSize="11.5sp" android:textColor="#1f1f1f" />
+<TextView android:id="@+id/md27" android:layout_width="22dp" android:layout_height="22dp" android:gravity="center" android:textSize="11.5sp" android:textColor="@color/w_text" />
 <TextView android:id="@+id/me27_0" android:layout_width="match_parent" android:layout_height="wrap_content" android:layout_marginTop="1dp" android:paddingStart="2dp" android:paddingEnd="1dp" android:textSize="9sp" android:maxLines="1" android:ellipsize="none" android:visibility="invisible" />
 <TextView android:id="@+id/me27_1" android:layout_width="match_parent" android:layout_height="wrap_content" android:layout_marginTop="1dp" android:paddingStart="2dp" android:paddingEnd="1dp" android:textSize="9sp" android:maxLines="1" android:ellipsize="none" android:visibility="invisible" />
 <TextView android:id="@+id/me27_2" android:layout_width="match_parent" android:layout_height="wrap_content" android:layout_marginTop="1dp" android:paddingStart="2dp" android:paddingEnd="1dp" android:textSize="9sp" android:maxLines="1" android:ellipsize="none" android:visibility="invisible" />
@@ -1404,12 +1405,12 @@ cat > $R/layout/widget_month.xml <<'EOF'
 <TextView android:id="@+id/me27_5" android:layout_width="match_parent" android:layout_height="wrap_content" android:layout_marginTop="1dp" android:paddingStart="2dp" android:paddingEnd="1dp" android:textSize="9sp" android:maxLines="1" android:ellipsize="none" android:visibility="invisible" />
 <TextView android:id="@+id/me27_6" android:layout_width="match_parent" android:layout_height="wrap_content" android:layout_marginTop="1dp" android:paddingStart="2dp" android:paddingEnd="1dp" android:textSize="9sp" android:maxLines="1" android:ellipsize="none" android:visibility="invisible" />
 <TextView android:id="@+id/me27_7" android:layout_width="match_parent" android:layout_height="wrap_content" android:layout_marginTop="1dp" android:paddingStart="2dp" android:paddingEnd="1dp" android:textSize="9sp" android:maxLines="1" android:ellipsize="none" android:visibility="invisible" />
-<TextView android:id="@+id/mm27" android:layout_width="match_parent" android:layout_height="wrap_content" android:gravity="center" android:textSize="9sp" android:textColor="#5f6368" android:visibility="gone" />
+<TextView android:id="@+id/mm27" android:layout_width="match_parent" android:layout_height="wrap_content" android:gravity="center" android:textSize="9sp" android:textColor="@color/w_sub" android:visibility="gone" />
 </LinearLayout>
 </LinearLayout>
 <LinearLayout android:id="@+id/mrow4" android:layout_width="match_parent" android:layout_height="0dp" android:layout_weight="1" android:orientation="horizontal">
 <LinearLayout android:id="@+id/mc28" android:layout_width="0dp" android:layout_height="match_parent" android:layout_weight="1" android:orientation="vertical" android:gravity="center_horizontal" android:paddingStart="1dp" android:paddingEnd="1dp">
-<TextView android:id="@+id/md28" android:layout_width="22dp" android:layout_height="22dp" android:gravity="center" android:textSize="11.5sp" android:textColor="#1f1f1f" />
+<TextView android:id="@+id/md28" android:layout_width="22dp" android:layout_height="22dp" android:gravity="center" android:textSize="11.5sp" android:textColor="@color/w_text" />
 <TextView android:id="@+id/me28_0" android:layout_width="match_parent" android:layout_height="wrap_content" android:layout_marginTop="1dp" android:paddingStart="2dp" android:paddingEnd="1dp" android:textSize="9sp" android:maxLines="1" android:ellipsize="none" android:visibility="invisible" />
 <TextView android:id="@+id/me28_1" android:layout_width="match_parent" android:layout_height="wrap_content" android:layout_marginTop="1dp" android:paddingStart="2dp" android:paddingEnd="1dp" android:textSize="9sp" android:maxLines="1" android:ellipsize="none" android:visibility="invisible" />
 <TextView android:id="@+id/me28_2" android:layout_width="match_parent" android:layout_height="wrap_content" android:layout_marginTop="1dp" android:paddingStart="2dp" android:paddingEnd="1dp" android:textSize="9sp" android:maxLines="1" android:ellipsize="none" android:visibility="invisible" />
@@ -1418,10 +1419,10 @@ cat > $R/layout/widget_month.xml <<'EOF'
 <TextView android:id="@+id/me28_5" android:layout_width="match_parent" android:layout_height="wrap_content" android:layout_marginTop="1dp" android:paddingStart="2dp" android:paddingEnd="1dp" android:textSize="9sp" android:maxLines="1" android:ellipsize="none" android:visibility="invisible" />
 <TextView android:id="@+id/me28_6" android:layout_width="match_parent" android:layout_height="wrap_content" android:layout_marginTop="1dp" android:paddingStart="2dp" android:paddingEnd="1dp" android:textSize="9sp" android:maxLines="1" android:ellipsize="none" android:visibility="invisible" />
 <TextView android:id="@+id/me28_7" android:layout_width="match_parent" android:layout_height="wrap_content" android:layout_marginTop="1dp" android:paddingStart="2dp" android:paddingEnd="1dp" android:textSize="9sp" android:maxLines="1" android:ellipsize="none" android:visibility="invisible" />
-<TextView android:id="@+id/mm28" android:layout_width="match_parent" android:layout_height="wrap_content" android:gravity="center" android:textSize="9sp" android:textColor="#5f6368" android:visibility="gone" />
+<TextView android:id="@+id/mm28" android:layout_width="match_parent" android:layout_height="wrap_content" android:gravity="center" android:textSize="9sp" android:textColor="@color/w_sub" android:visibility="gone" />
 </LinearLayout>
 <LinearLayout android:id="@+id/mc29" android:layout_width="0dp" android:layout_height="match_parent" android:layout_weight="1" android:orientation="vertical" android:gravity="center_horizontal" android:paddingStart="1dp" android:paddingEnd="1dp">
-<TextView android:id="@+id/md29" android:layout_width="22dp" android:layout_height="22dp" android:gravity="center" android:textSize="11.5sp" android:textColor="#1f1f1f" />
+<TextView android:id="@+id/md29" android:layout_width="22dp" android:layout_height="22dp" android:gravity="center" android:textSize="11.5sp" android:textColor="@color/w_text" />
 <TextView android:id="@+id/me29_0" android:layout_width="match_parent" android:layout_height="wrap_content" android:layout_marginTop="1dp" android:paddingStart="2dp" android:paddingEnd="1dp" android:textSize="9sp" android:maxLines="1" android:ellipsize="none" android:visibility="invisible" />
 <TextView android:id="@+id/me29_1" android:layout_width="match_parent" android:layout_height="wrap_content" android:layout_marginTop="1dp" android:paddingStart="2dp" android:paddingEnd="1dp" android:textSize="9sp" android:maxLines="1" android:ellipsize="none" android:visibility="invisible" />
 <TextView android:id="@+id/me29_2" android:layout_width="match_parent" android:layout_height="wrap_content" android:layout_marginTop="1dp" android:paddingStart="2dp" android:paddingEnd="1dp" android:textSize="9sp" android:maxLines="1" android:ellipsize="none" android:visibility="invisible" />
@@ -1430,10 +1431,10 @@ cat > $R/layout/widget_month.xml <<'EOF'
 <TextView android:id="@+id/me29_5" android:layout_width="match_parent" android:layout_height="wrap_content" android:layout_marginTop="1dp" android:paddingStart="2dp" android:paddingEnd="1dp" android:textSize="9sp" android:maxLines="1" android:ellipsize="none" android:visibility="invisible" />
 <TextView android:id="@+id/me29_6" android:layout_width="match_parent" android:layout_height="wrap_content" android:layout_marginTop="1dp" android:paddingStart="2dp" android:paddingEnd="1dp" android:textSize="9sp" android:maxLines="1" android:ellipsize="none" android:visibility="invisible" />
 <TextView android:id="@+id/me29_7" android:layout_width="match_parent" android:layout_height="wrap_content" android:layout_marginTop="1dp" android:paddingStart="2dp" android:paddingEnd="1dp" android:textSize="9sp" android:maxLines="1" android:ellipsize="none" android:visibility="invisible" />
-<TextView android:id="@+id/mm29" android:layout_width="match_parent" android:layout_height="wrap_content" android:gravity="center" android:textSize="9sp" android:textColor="#5f6368" android:visibility="gone" />
+<TextView android:id="@+id/mm29" android:layout_width="match_parent" android:layout_height="wrap_content" android:gravity="center" android:textSize="9sp" android:textColor="@color/w_sub" android:visibility="gone" />
 </LinearLayout>
 <LinearLayout android:id="@+id/mc30" android:layout_width="0dp" android:layout_height="match_parent" android:layout_weight="1" android:orientation="vertical" android:gravity="center_horizontal" android:paddingStart="1dp" android:paddingEnd="1dp">
-<TextView android:id="@+id/md30" android:layout_width="22dp" android:layout_height="22dp" android:gravity="center" android:textSize="11.5sp" android:textColor="#1f1f1f" />
+<TextView android:id="@+id/md30" android:layout_width="22dp" android:layout_height="22dp" android:gravity="center" android:textSize="11.5sp" android:textColor="@color/w_text" />
 <TextView android:id="@+id/me30_0" android:layout_width="match_parent" android:layout_height="wrap_content" android:layout_marginTop="1dp" android:paddingStart="2dp" android:paddingEnd="1dp" android:textSize="9sp" android:maxLines="1" android:ellipsize="none" android:visibility="invisible" />
 <TextView android:id="@+id/me30_1" android:layout_width="match_parent" android:layout_height="wrap_content" android:layout_marginTop="1dp" android:paddingStart="2dp" android:paddingEnd="1dp" android:textSize="9sp" android:maxLines="1" android:ellipsize="none" android:visibility="invisible" />
 <TextView android:id="@+id/me30_2" android:layout_width="match_parent" android:layout_height="wrap_content" android:layout_marginTop="1dp" android:paddingStart="2dp" android:paddingEnd="1dp" android:textSize="9sp" android:maxLines="1" android:ellipsize="none" android:visibility="invisible" />
@@ -1442,10 +1443,10 @@ cat > $R/layout/widget_month.xml <<'EOF'
 <TextView android:id="@+id/me30_5" android:layout_width="match_parent" android:layout_height="wrap_content" android:layout_marginTop="1dp" android:paddingStart="2dp" android:paddingEnd="1dp" android:textSize="9sp" android:maxLines="1" android:ellipsize="none" android:visibility="invisible" />
 <TextView android:id="@+id/me30_6" android:layout_width="match_parent" android:layout_height="wrap_content" android:layout_marginTop="1dp" android:paddingStart="2dp" android:paddingEnd="1dp" android:textSize="9sp" android:maxLines="1" android:ellipsize="none" android:visibility="invisible" />
 <TextView android:id="@+id/me30_7" android:layout_width="match_parent" android:layout_height="wrap_content" android:layout_marginTop="1dp" android:paddingStart="2dp" android:paddingEnd="1dp" android:textSize="9sp" android:maxLines="1" android:ellipsize="none" android:visibility="invisible" />
-<TextView android:id="@+id/mm30" android:layout_width="match_parent" android:layout_height="wrap_content" android:gravity="center" android:textSize="9sp" android:textColor="#5f6368" android:visibility="gone" />
+<TextView android:id="@+id/mm30" android:layout_width="match_parent" android:layout_height="wrap_content" android:gravity="center" android:textSize="9sp" android:textColor="@color/w_sub" android:visibility="gone" />
 </LinearLayout>
 <LinearLayout android:id="@+id/mc31" android:layout_width="0dp" android:layout_height="match_parent" android:layout_weight="1" android:orientation="vertical" android:gravity="center_horizontal" android:paddingStart="1dp" android:paddingEnd="1dp">
-<TextView android:id="@+id/md31" android:layout_width="22dp" android:layout_height="22dp" android:gravity="center" android:textSize="11.5sp" android:textColor="#1f1f1f" />
+<TextView android:id="@+id/md31" android:layout_width="22dp" android:layout_height="22dp" android:gravity="center" android:textSize="11.5sp" android:textColor="@color/w_text" />
 <TextView android:id="@+id/me31_0" android:layout_width="match_parent" android:layout_height="wrap_content" android:layout_marginTop="1dp" android:paddingStart="2dp" android:paddingEnd="1dp" android:textSize="9sp" android:maxLines="1" android:ellipsize="none" android:visibility="invisible" />
 <TextView android:id="@+id/me31_1" android:layout_width="match_parent" android:layout_height="wrap_content" android:layout_marginTop="1dp" android:paddingStart="2dp" android:paddingEnd="1dp" android:textSize="9sp" android:maxLines="1" android:ellipsize="none" android:visibility="invisible" />
 <TextView android:id="@+id/me31_2" android:layout_width="match_parent" android:layout_height="wrap_content" android:layout_marginTop="1dp" android:paddingStart="2dp" android:paddingEnd="1dp" android:textSize="9sp" android:maxLines="1" android:ellipsize="none" android:visibility="invisible" />
@@ -1454,10 +1455,10 @@ cat > $R/layout/widget_month.xml <<'EOF'
 <TextView android:id="@+id/me31_5" android:layout_width="match_parent" android:layout_height="wrap_content" android:layout_marginTop="1dp" android:paddingStart="2dp" android:paddingEnd="1dp" android:textSize="9sp" android:maxLines="1" android:ellipsize="none" android:visibility="invisible" />
 <TextView android:id="@+id/me31_6" android:layout_width="match_parent" android:layout_height="wrap_content" android:layout_marginTop="1dp" android:paddingStart="2dp" android:paddingEnd="1dp" android:textSize="9sp" android:maxLines="1" android:ellipsize="none" android:visibility="invisible" />
 <TextView android:id="@+id/me31_7" android:layout_width="match_parent" android:layout_height="wrap_content" android:layout_marginTop="1dp" android:paddingStart="2dp" android:paddingEnd="1dp" android:textSize="9sp" android:maxLines="1" android:ellipsize="none" android:visibility="invisible" />
-<TextView android:id="@+id/mm31" android:layout_width="match_parent" android:layout_height="wrap_content" android:gravity="center" android:textSize="9sp" android:textColor="#5f6368" android:visibility="gone" />
+<TextView android:id="@+id/mm31" android:layout_width="match_parent" android:layout_height="wrap_content" android:gravity="center" android:textSize="9sp" android:textColor="@color/w_sub" android:visibility="gone" />
 </LinearLayout>
 <LinearLayout android:id="@+id/mc32" android:layout_width="0dp" android:layout_height="match_parent" android:layout_weight="1" android:orientation="vertical" android:gravity="center_horizontal" android:paddingStart="1dp" android:paddingEnd="1dp">
-<TextView android:id="@+id/md32" android:layout_width="22dp" android:layout_height="22dp" android:gravity="center" android:textSize="11.5sp" android:textColor="#1f1f1f" />
+<TextView android:id="@+id/md32" android:layout_width="22dp" android:layout_height="22dp" android:gravity="center" android:textSize="11.5sp" android:textColor="@color/w_text" />
 <TextView android:id="@+id/me32_0" android:layout_width="match_parent" android:layout_height="wrap_content" android:layout_marginTop="1dp" android:paddingStart="2dp" android:paddingEnd="1dp" android:textSize="9sp" android:maxLines="1" android:ellipsize="none" android:visibility="invisible" />
 <TextView android:id="@+id/me32_1" android:layout_width="match_parent" android:layout_height="wrap_content" android:layout_marginTop="1dp" android:paddingStart="2dp" android:paddingEnd="1dp" android:textSize="9sp" android:maxLines="1" android:ellipsize="none" android:visibility="invisible" />
 <TextView android:id="@+id/me32_2" android:layout_width="match_parent" android:layout_height="wrap_content" android:layout_marginTop="1dp" android:paddingStart="2dp" android:paddingEnd="1dp" android:textSize="9sp" android:maxLines="1" android:ellipsize="none" android:visibility="invisible" />
@@ -1466,10 +1467,10 @@ cat > $R/layout/widget_month.xml <<'EOF'
 <TextView android:id="@+id/me32_5" android:layout_width="match_parent" android:layout_height="wrap_content" android:layout_marginTop="1dp" android:paddingStart="2dp" android:paddingEnd="1dp" android:textSize="9sp" android:maxLines="1" android:ellipsize="none" android:visibility="invisible" />
 <TextView android:id="@+id/me32_6" android:layout_width="match_parent" android:layout_height="wrap_content" android:layout_marginTop="1dp" android:paddingStart="2dp" android:paddingEnd="1dp" android:textSize="9sp" android:maxLines="1" android:ellipsize="none" android:visibility="invisible" />
 <TextView android:id="@+id/me32_7" android:layout_width="match_parent" android:layout_height="wrap_content" android:layout_marginTop="1dp" android:paddingStart="2dp" android:paddingEnd="1dp" android:textSize="9sp" android:maxLines="1" android:ellipsize="none" android:visibility="invisible" />
-<TextView android:id="@+id/mm32" android:layout_width="match_parent" android:layout_height="wrap_content" android:gravity="center" android:textSize="9sp" android:textColor="#5f6368" android:visibility="gone" />
+<TextView android:id="@+id/mm32" android:layout_width="match_parent" android:layout_height="wrap_content" android:gravity="center" android:textSize="9sp" android:textColor="@color/w_sub" android:visibility="gone" />
 </LinearLayout>
 <LinearLayout android:id="@+id/mc33" android:layout_width="0dp" android:layout_height="match_parent" android:layout_weight="1" android:orientation="vertical" android:gravity="center_horizontal" android:paddingStart="1dp" android:paddingEnd="1dp">
-<TextView android:id="@+id/md33" android:layout_width="22dp" android:layout_height="22dp" android:gravity="center" android:textSize="11.5sp" android:textColor="#1f1f1f" />
+<TextView android:id="@+id/md33" android:layout_width="22dp" android:layout_height="22dp" android:gravity="center" android:textSize="11.5sp" android:textColor="@color/w_text" />
 <TextView android:id="@+id/me33_0" android:layout_width="match_parent" android:layout_height="wrap_content" android:layout_marginTop="1dp" android:paddingStart="2dp" android:paddingEnd="1dp" android:textSize="9sp" android:maxLines="1" android:ellipsize="none" android:visibility="invisible" />
 <TextView android:id="@+id/me33_1" android:layout_width="match_parent" android:layout_height="wrap_content" android:layout_marginTop="1dp" android:paddingStart="2dp" android:paddingEnd="1dp" android:textSize="9sp" android:maxLines="1" android:ellipsize="none" android:visibility="invisible" />
 <TextView android:id="@+id/me33_2" android:layout_width="match_parent" android:layout_height="wrap_content" android:layout_marginTop="1dp" android:paddingStart="2dp" android:paddingEnd="1dp" android:textSize="9sp" android:maxLines="1" android:ellipsize="none" android:visibility="invisible" />
@@ -1478,10 +1479,10 @@ cat > $R/layout/widget_month.xml <<'EOF'
 <TextView android:id="@+id/me33_5" android:layout_width="match_parent" android:layout_height="wrap_content" android:layout_marginTop="1dp" android:paddingStart="2dp" android:paddingEnd="1dp" android:textSize="9sp" android:maxLines="1" android:ellipsize="none" android:visibility="invisible" />
 <TextView android:id="@+id/me33_6" android:layout_width="match_parent" android:layout_height="wrap_content" android:layout_marginTop="1dp" android:paddingStart="2dp" android:paddingEnd="1dp" android:textSize="9sp" android:maxLines="1" android:ellipsize="none" android:visibility="invisible" />
 <TextView android:id="@+id/me33_7" android:layout_width="match_parent" android:layout_height="wrap_content" android:layout_marginTop="1dp" android:paddingStart="2dp" android:paddingEnd="1dp" android:textSize="9sp" android:maxLines="1" android:ellipsize="none" android:visibility="invisible" />
-<TextView android:id="@+id/mm33" android:layout_width="match_parent" android:layout_height="wrap_content" android:gravity="center" android:textSize="9sp" android:textColor="#5f6368" android:visibility="gone" />
+<TextView android:id="@+id/mm33" android:layout_width="match_parent" android:layout_height="wrap_content" android:gravity="center" android:textSize="9sp" android:textColor="@color/w_sub" android:visibility="gone" />
 </LinearLayout>
 <LinearLayout android:id="@+id/mc34" android:layout_width="0dp" android:layout_height="match_parent" android:layout_weight="1" android:orientation="vertical" android:gravity="center_horizontal" android:paddingStart="1dp" android:paddingEnd="1dp">
-<TextView android:id="@+id/md34" android:layout_width="22dp" android:layout_height="22dp" android:gravity="center" android:textSize="11.5sp" android:textColor="#1f1f1f" />
+<TextView android:id="@+id/md34" android:layout_width="22dp" android:layout_height="22dp" android:gravity="center" android:textSize="11.5sp" android:textColor="@color/w_text" />
 <TextView android:id="@+id/me34_0" android:layout_width="match_parent" android:layout_height="wrap_content" android:layout_marginTop="1dp" android:paddingStart="2dp" android:paddingEnd="1dp" android:textSize="9sp" android:maxLines="1" android:ellipsize="none" android:visibility="invisible" />
 <TextView android:id="@+id/me34_1" android:layout_width="match_parent" android:layout_height="wrap_content" android:layout_marginTop="1dp" android:paddingStart="2dp" android:paddingEnd="1dp" android:textSize="9sp" android:maxLines="1" android:ellipsize="none" android:visibility="invisible" />
 <TextView android:id="@+id/me34_2" android:layout_width="match_parent" android:layout_height="wrap_content" android:layout_marginTop="1dp" android:paddingStart="2dp" android:paddingEnd="1dp" android:textSize="9sp" android:maxLines="1" android:ellipsize="none" android:visibility="invisible" />
@@ -1490,12 +1491,12 @@ cat > $R/layout/widget_month.xml <<'EOF'
 <TextView android:id="@+id/me34_5" android:layout_width="match_parent" android:layout_height="wrap_content" android:layout_marginTop="1dp" android:paddingStart="2dp" android:paddingEnd="1dp" android:textSize="9sp" android:maxLines="1" android:ellipsize="none" android:visibility="invisible" />
 <TextView android:id="@+id/me34_6" android:layout_width="match_parent" android:layout_height="wrap_content" android:layout_marginTop="1dp" android:paddingStart="2dp" android:paddingEnd="1dp" android:textSize="9sp" android:maxLines="1" android:ellipsize="none" android:visibility="invisible" />
 <TextView android:id="@+id/me34_7" android:layout_width="match_parent" android:layout_height="wrap_content" android:layout_marginTop="1dp" android:paddingStart="2dp" android:paddingEnd="1dp" android:textSize="9sp" android:maxLines="1" android:ellipsize="none" android:visibility="invisible" />
-<TextView android:id="@+id/mm34" android:layout_width="match_parent" android:layout_height="wrap_content" android:gravity="center" android:textSize="9sp" android:textColor="#5f6368" android:visibility="gone" />
+<TextView android:id="@+id/mm34" android:layout_width="match_parent" android:layout_height="wrap_content" android:gravity="center" android:textSize="9sp" android:textColor="@color/w_sub" android:visibility="gone" />
 </LinearLayout>
 </LinearLayout>
 <LinearLayout android:id="@+id/mrow5" android:layout_width="match_parent" android:layout_height="0dp" android:layout_weight="1" android:orientation="horizontal">
 <LinearLayout android:id="@+id/mc35" android:layout_width="0dp" android:layout_height="match_parent" android:layout_weight="1" android:orientation="vertical" android:gravity="center_horizontal" android:paddingStart="1dp" android:paddingEnd="1dp">
-<TextView android:id="@+id/md35" android:layout_width="22dp" android:layout_height="22dp" android:gravity="center" android:textSize="11.5sp" android:textColor="#1f1f1f" />
+<TextView android:id="@+id/md35" android:layout_width="22dp" android:layout_height="22dp" android:gravity="center" android:textSize="11.5sp" android:textColor="@color/w_text" />
 <TextView android:id="@+id/me35_0" android:layout_width="match_parent" android:layout_height="wrap_content" android:layout_marginTop="1dp" android:paddingStart="2dp" android:paddingEnd="1dp" android:textSize="9sp" android:maxLines="1" android:ellipsize="none" android:visibility="invisible" />
 <TextView android:id="@+id/me35_1" android:layout_width="match_parent" android:layout_height="wrap_content" android:layout_marginTop="1dp" android:paddingStart="2dp" android:paddingEnd="1dp" android:textSize="9sp" android:maxLines="1" android:ellipsize="none" android:visibility="invisible" />
 <TextView android:id="@+id/me35_2" android:layout_width="match_parent" android:layout_height="wrap_content" android:layout_marginTop="1dp" android:paddingStart="2dp" android:paddingEnd="1dp" android:textSize="9sp" android:maxLines="1" android:ellipsize="none" android:visibility="invisible" />
@@ -1504,10 +1505,10 @@ cat > $R/layout/widget_month.xml <<'EOF'
 <TextView android:id="@+id/me35_5" android:layout_width="match_parent" android:layout_height="wrap_content" android:layout_marginTop="1dp" android:paddingStart="2dp" android:paddingEnd="1dp" android:textSize="9sp" android:maxLines="1" android:ellipsize="none" android:visibility="invisible" />
 <TextView android:id="@+id/me35_6" android:layout_width="match_parent" android:layout_height="wrap_content" android:layout_marginTop="1dp" android:paddingStart="2dp" android:paddingEnd="1dp" android:textSize="9sp" android:maxLines="1" android:ellipsize="none" android:visibility="invisible" />
 <TextView android:id="@+id/me35_7" android:layout_width="match_parent" android:layout_height="wrap_content" android:layout_marginTop="1dp" android:paddingStart="2dp" android:paddingEnd="1dp" android:textSize="9sp" android:maxLines="1" android:ellipsize="none" android:visibility="invisible" />
-<TextView android:id="@+id/mm35" android:layout_width="match_parent" android:layout_height="wrap_content" android:gravity="center" android:textSize="9sp" android:textColor="#5f6368" android:visibility="gone" />
+<TextView android:id="@+id/mm35" android:layout_width="match_parent" android:layout_height="wrap_content" android:gravity="center" android:textSize="9sp" android:textColor="@color/w_sub" android:visibility="gone" />
 </LinearLayout>
 <LinearLayout android:id="@+id/mc36" android:layout_width="0dp" android:layout_height="match_parent" android:layout_weight="1" android:orientation="vertical" android:gravity="center_horizontal" android:paddingStart="1dp" android:paddingEnd="1dp">
-<TextView android:id="@+id/md36" android:layout_width="22dp" android:layout_height="22dp" android:gravity="center" android:textSize="11.5sp" android:textColor="#1f1f1f" />
+<TextView android:id="@+id/md36" android:layout_width="22dp" android:layout_height="22dp" android:gravity="center" android:textSize="11.5sp" android:textColor="@color/w_text" />
 <TextView android:id="@+id/me36_0" android:layout_width="match_parent" android:layout_height="wrap_content" android:layout_marginTop="1dp" android:paddingStart="2dp" android:paddingEnd="1dp" android:textSize="9sp" android:maxLines="1" android:ellipsize="none" android:visibility="invisible" />
 <TextView android:id="@+id/me36_1" android:layout_width="match_parent" android:layout_height="wrap_content" android:layout_marginTop="1dp" android:paddingStart="2dp" android:paddingEnd="1dp" android:textSize="9sp" android:maxLines="1" android:ellipsize="none" android:visibility="invisible" />
 <TextView android:id="@+id/me36_2" android:layout_width="match_parent" android:layout_height="wrap_content" android:layout_marginTop="1dp" android:paddingStart="2dp" android:paddingEnd="1dp" android:textSize="9sp" android:maxLines="1" android:ellipsize="none" android:visibility="invisible" />
@@ -1516,10 +1517,10 @@ cat > $R/layout/widget_month.xml <<'EOF'
 <TextView android:id="@+id/me36_5" android:layout_width="match_parent" android:layout_height="wrap_content" android:layout_marginTop="1dp" android:paddingStart="2dp" android:paddingEnd="1dp" android:textSize="9sp" android:maxLines="1" android:ellipsize="none" android:visibility="invisible" />
 <TextView android:id="@+id/me36_6" android:layout_width="match_parent" android:layout_height="wrap_content" android:layout_marginTop="1dp" android:paddingStart="2dp" android:paddingEnd="1dp" android:textSize="9sp" android:maxLines="1" android:ellipsize="none" android:visibility="invisible" />
 <TextView android:id="@+id/me36_7" android:layout_width="match_parent" android:layout_height="wrap_content" android:layout_marginTop="1dp" android:paddingStart="2dp" android:paddingEnd="1dp" android:textSize="9sp" android:maxLines="1" android:ellipsize="none" android:visibility="invisible" />
-<TextView android:id="@+id/mm36" android:layout_width="match_parent" android:layout_height="wrap_content" android:gravity="center" android:textSize="9sp" android:textColor="#5f6368" android:visibility="gone" />
+<TextView android:id="@+id/mm36" android:layout_width="match_parent" android:layout_height="wrap_content" android:gravity="center" android:textSize="9sp" android:textColor="@color/w_sub" android:visibility="gone" />
 </LinearLayout>
 <LinearLayout android:id="@+id/mc37" android:layout_width="0dp" android:layout_height="match_parent" android:layout_weight="1" android:orientation="vertical" android:gravity="center_horizontal" android:paddingStart="1dp" android:paddingEnd="1dp">
-<TextView android:id="@+id/md37" android:layout_width="22dp" android:layout_height="22dp" android:gravity="center" android:textSize="11.5sp" android:textColor="#1f1f1f" />
+<TextView android:id="@+id/md37" android:layout_width="22dp" android:layout_height="22dp" android:gravity="center" android:textSize="11.5sp" android:textColor="@color/w_text" />
 <TextView android:id="@+id/me37_0" android:layout_width="match_parent" android:layout_height="wrap_content" android:layout_marginTop="1dp" android:paddingStart="2dp" android:paddingEnd="1dp" android:textSize="9sp" android:maxLines="1" android:ellipsize="none" android:visibility="invisible" />
 <TextView android:id="@+id/me37_1" android:layout_width="match_parent" android:layout_height="wrap_content" android:layout_marginTop="1dp" android:paddingStart="2dp" android:paddingEnd="1dp" android:textSize="9sp" android:maxLines="1" android:ellipsize="none" android:visibility="invisible" />
 <TextView android:id="@+id/me37_2" android:layout_width="match_parent" android:layout_height="wrap_content" android:layout_marginTop="1dp" android:paddingStart="2dp" android:paddingEnd="1dp" android:textSize="9sp" android:maxLines="1" android:ellipsize="none" android:visibility="invisible" />
@@ -1528,10 +1529,10 @@ cat > $R/layout/widget_month.xml <<'EOF'
 <TextView android:id="@+id/me37_5" android:layout_width="match_parent" android:layout_height="wrap_content" android:layout_marginTop="1dp" android:paddingStart="2dp" android:paddingEnd="1dp" android:textSize="9sp" android:maxLines="1" android:ellipsize="none" android:visibility="invisible" />
 <TextView android:id="@+id/me37_6" android:layout_width="match_parent" android:layout_height="wrap_content" android:layout_marginTop="1dp" android:paddingStart="2dp" android:paddingEnd="1dp" android:textSize="9sp" android:maxLines="1" android:ellipsize="none" android:visibility="invisible" />
 <TextView android:id="@+id/me37_7" android:layout_width="match_parent" android:layout_height="wrap_content" android:layout_marginTop="1dp" android:paddingStart="2dp" android:paddingEnd="1dp" android:textSize="9sp" android:maxLines="1" android:ellipsize="none" android:visibility="invisible" />
-<TextView android:id="@+id/mm37" android:layout_width="match_parent" android:layout_height="wrap_content" android:gravity="center" android:textSize="9sp" android:textColor="#5f6368" android:visibility="gone" />
+<TextView android:id="@+id/mm37" android:layout_width="match_parent" android:layout_height="wrap_content" android:gravity="center" android:textSize="9sp" android:textColor="@color/w_sub" android:visibility="gone" />
 </LinearLayout>
 <LinearLayout android:id="@+id/mc38" android:layout_width="0dp" android:layout_height="match_parent" android:layout_weight="1" android:orientation="vertical" android:gravity="center_horizontal" android:paddingStart="1dp" android:paddingEnd="1dp">
-<TextView android:id="@+id/md38" android:layout_width="22dp" android:layout_height="22dp" android:gravity="center" android:textSize="11.5sp" android:textColor="#1f1f1f" />
+<TextView android:id="@+id/md38" android:layout_width="22dp" android:layout_height="22dp" android:gravity="center" android:textSize="11.5sp" android:textColor="@color/w_text" />
 <TextView android:id="@+id/me38_0" android:layout_width="match_parent" android:layout_height="wrap_content" android:layout_marginTop="1dp" android:paddingStart="2dp" android:paddingEnd="1dp" android:textSize="9sp" android:maxLines="1" android:ellipsize="none" android:visibility="invisible" />
 <TextView android:id="@+id/me38_1" android:layout_width="match_parent" android:layout_height="wrap_content" android:layout_marginTop="1dp" android:paddingStart="2dp" android:paddingEnd="1dp" android:textSize="9sp" android:maxLines="1" android:ellipsize="none" android:visibility="invisible" />
 <TextView android:id="@+id/me38_2" android:layout_width="match_parent" android:layout_height="wrap_content" android:layout_marginTop="1dp" android:paddingStart="2dp" android:paddingEnd="1dp" android:textSize="9sp" android:maxLines="1" android:ellipsize="none" android:visibility="invisible" />
@@ -1540,10 +1541,10 @@ cat > $R/layout/widget_month.xml <<'EOF'
 <TextView android:id="@+id/me38_5" android:layout_width="match_parent" android:layout_height="wrap_content" android:layout_marginTop="1dp" android:paddingStart="2dp" android:paddingEnd="1dp" android:textSize="9sp" android:maxLines="1" android:ellipsize="none" android:visibility="invisible" />
 <TextView android:id="@+id/me38_6" android:layout_width="match_parent" android:layout_height="wrap_content" android:layout_marginTop="1dp" android:paddingStart="2dp" android:paddingEnd="1dp" android:textSize="9sp" android:maxLines="1" android:ellipsize="none" android:visibility="invisible" />
 <TextView android:id="@+id/me38_7" android:layout_width="match_parent" android:layout_height="wrap_content" android:layout_marginTop="1dp" android:paddingStart="2dp" android:paddingEnd="1dp" android:textSize="9sp" android:maxLines="1" android:ellipsize="none" android:visibility="invisible" />
-<TextView android:id="@+id/mm38" android:layout_width="match_parent" android:layout_height="wrap_content" android:gravity="center" android:textSize="9sp" android:textColor="#5f6368" android:visibility="gone" />
+<TextView android:id="@+id/mm38" android:layout_width="match_parent" android:layout_height="wrap_content" android:gravity="center" android:textSize="9sp" android:textColor="@color/w_sub" android:visibility="gone" />
 </LinearLayout>
 <LinearLayout android:id="@+id/mc39" android:layout_width="0dp" android:layout_height="match_parent" android:layout_weight="1" android:orientation="vertical" android:gravity="center_horizontal" android:paddingStart="1dp" android:paddingEnd="1dp">
-<TextView android:id="@+id/md39" android:layout_width="22dp" android:layout_height="22dp" android:gravity="center" android:textSize="11.5sp" android:textColor="#1f1f1f" />
+<TextView android:id="@+id/md39" android:layout_width="22dp" android:layout_height="22dp" android:gravity="center" android:textSize="11.5sp" android:textColor="@color/w_text" />
 <TextView android:id="@+id/me39_0" android:layout_width="match_parent" android:layout_height="wrap_content" android:layout_marginTop="1dp" android:paddingStart="2dp" android:paddingEnd="1dp" android:textSize="9sp" android:maxLines="1" android:ellipsize="none" android:visibility="invisible" />
 <TextView android:id="@+id/me39_1" android:layout_width="match_parent" android:layout_height="wrap_content" android:layout_marginTop="1dp" android:paddingStart="2dp" android:paddingEnd="1dp" android:textSize="9sp" android:maxLines="1" android:ellipsize="none" android:visibility="invisible" />
 <TextView android:id="@+id/me39_2" android:layout_width="match_parent" android:layout_height="wrap_content" android:layout_marginTop="1dp" android:paddingStart="2dp" android:paddingEnd="1dp" android:textSize="9sp" android:maxLines="1" android:ellipsize="none" android:visibility="invisible" />
@@ -1552,10 +1553,10 @@ cat > $R/layout/widget_month.xml <<'EOF'
 <TextView android:id="@+id/me39_5" android:layout_width="match_parent" android:layout_height="wrap_content" android:layout_marginTop="1dp" android:paddingStart="2dp" android:paddingEnd="1dp" android:textSize="9sp" android:maxLines="1" android:ellipsize="none" android:visibility="invisible" />
 <TextView android:id="@+id/me39_6" android:layout_width="match_parent" android:layout_height="wrap_content" android:layout_marginTop="1dp" android:paddingStart="2dp" android:paddingEnd="1dp" android:textSize="9sp" android:maxLines="1" android:ellipsize="none" android:visibility="invisible" />
 <TextView android:id="@+id/me39_7" android:layout_width="match_parent" android:layout_height="wrap_content" android:layout_marginTop="1dp" android:paddingStart="2dp" android:paddingEnd="1dp" android:textSize="9sp" android:maxLines="1" android:ellipsize="none" android:visibility="invisible" />
-<TextView android:id="@+id/mm39" android:layout_width="match_parent" android:layout_height="wrap_content" android:gravity="center" android:textSize="9sp" android:textColor="#5f6368" android:visibility="gone" />
+<TextView android:id="@+id/mm39" android:layout_width="match_parent" android:layout_height="wrap_content" android:gravity="center" android:textSize="9sp" android:textColor="@color/w_sub" android:visibility="gone" />
 </LinearLayout>
 <LinearLayout android:id="@+id/mc40" android:layout_width="0dp" android:layout_height="match_parent" android:layout_weight="1" android:orientation="vertical" android:gravity="center_horizontal" android:paddingStart="1dp" android:paddingEnd="1dp">
-<TextView android:id="@+id/md40" android:layout_width="22dp" android:layout_height="22dp" android:gravity="center" android:textSize="11.5sp" android:textColor="#1f1f1f" />
+<TextView android:id="@+id/md40" android:layout_width="22dp" android:layout_height="22dp" android:gravity="center" android:textSize="11.5sp" android:textColor="@color/w_text" />
 <TextView android:id="@+id/me40_0" android:layout_width="match_parent" android:layout_height="wrap_content" android:layout_marginTop="1dp" android:paddingStart="2dp" android:paddingEnd="1dp" android:textSize="9sp" android:maxLines="1" android:ellipsize="none" android:visibility="invisible" />
 <TextView android:id="@+id/me40_1" android:layout_width="match_parent" android:layout_height="wrap_content" android:layout_marginTop="1dp" android:paddingStart="2dp" android:paddingEnd="1dp" android:textSize="9sp" android:maxLines="1" android:ellipsize="none" android:visibility="invisible" />
 <TextView android:id="@+id/me40_2" android:layout_width="match_parent" android:layout_height="wrap_content" android:layout_marginTop="1dp" android:paddingStart="2dp" android:paddingEnd="1dp" android:textSize="9sp" android:maxLines="1" android:ellipsize="none" android:visibility="invisible" />
@@ -1564,10 +1565,10 @@ cat > $R/layout/widget_month.xml <<'EOF'
 <TextView android:id="@+id/me40_5" android:layout_width="match_parent" android:layout_height="wrap_content" android:layout_marginTop="1dp" android:paddingStart="2dp" android:paddingEnd="1dp" android:textSize="9sp" android:maxLines="1" android:ellipsize="none" android:visibility="invisible" />
 <TextView android:id="@+id/me40_6" android:layout_width="match_parent" android:layout_height="wrap_content" android:layout_marginTop="1dp" android:paddingStart="2dp" android:paddingEnd="1dp" android:textSize="9sp" android:maxLines="1" android:ellipsize="none" android:visibility="invisible" />
 <TextView android:id="@+id/me40_7" android:layout_width="match_parent" android:layout_height="wrap_content" android:layout_marginTop="1dp" android:paddingStart="2dp" android:paddingEnd="1dp" android:textSize="9sp" android:maxLines="1" android:ellipsize="none" android:visibility="invisible" />
-<TextView android:id="@+id/mm40" android:layout_width="match_parent" android:layout_height="wrap_content" android:gravity="center" android:textSize="9sp" android:textColor="#5f6368" android:visibility="gone" />
+<TextView android:id="@+id/mm40" android:layout_width="match_parent" android:layout_height="wrap_content" android:gravity="center" android:textSize="9sp" android:textColor="@color/w_sub" android:visibility="gone" />
 </LinearLayout>
 <LinearLayout android:id="@+id/mc41" android:layout_width="0dp" android:layout_height="match_parent" android:layout_weight="1" android:orientation="vertical" android:gravity="center_horizontal" android:paddingStart="1dp" android:paddingEnd="1dp">
-<TextView android:id="@+id/md41" android:layout_width="22dp" android:layout_height="22dp" android:gravity="center" android:textSize="11.5sp" android:textColor="#1f1f1f" />
+<TextView android:id="@+id/md41" android:layout_width="22dp" android:layout_height="22dp" android:gravity="center" android:textSize="11.5sp" android:textColor="@color/w_text" />
 <TextView android:id="@+id/me41_0" android:layout_width="match_parent" android:layout_height="wrap_content" android:layout_marginTop="1dp" android:paddingStart="2dp" android:paddingEnd="1dp" android:textSize="9sp" android:maxLines="1" android:ellipsize="none" android:visibility="invisible" />
 <TextView android:id="@+id/me41_1" android:layout_width="match_parent" android:layout_height="wrap_content" android:layout_marginTop="1dp" android:paddingStart="2dp" android:paddingEnd="1dp" android:textSize="9sp" android:maxLines="1" android:ellipsize="none" android:visibility="invisible" />
 <TextView android:id="@+id/me41_2" android:layout_width="match_parent" android:layout_height="wrap_content" android:layout_marginTop="1dp" android:paddingStart="2dp" android:paddingEnd="1dp" android:textSize="9sp" android:maxLines="1" android:ellipsize="none" android:visibility="invisible" />
@@ -1576,7 +1577,7 @@ cat > $R/layout/widget_month.xml <<'EOF'
 <TextView android:id="@+id/me41_5" android:layout_width="match_parent" android:layout_height="wrap_content" android:layout_marginTop="1dp" android:paddingStart="2dp" android:paddingEnd="1dp" android:textSize="9sp" android:maxLines="1" android:ellipsize="none" android:visibility="invisible" />
 <TextView android:id="@+id/me41_6" android:layout_width="match_parent" android:layout_height="wrap_content" android:layout_marginTop="1dp" android:paddingStart="2dp" android:paddingEnd="1dp" android:textSize="9sp" android:maxLines="1" android:ellipsize="none" android:visibility="invisible" />
 <TextView android:id="@+id/me41_7" android:layout_width="match_parent" android:layout_height="wrap_content" android:layout_marginTop="1dp" android:paddingStart="2dp" android:paddingEnd="1dp" android:textSize="9sp" android:maxLines="1" android:ellipsize="none" android:visibility="invisible" />
-<TextView android:id="@+id/mm41" android:layout_width="match_parent" android:layout_height="wrap_content" android:gravity="center" android:textSize="9sp" android:textColor="#5f6368" android:visibility="gone" />
+<TextView android:id="@+id/mm41" android:layout_width="match_parent" android:layout_height="wrap_content" android:gravity="center" android:textSize="9sp" android:textColor="@color/w_sub" android:visibility="gone" />
 </LinearLayout>
 </LinearLayout>
 </LinearLayout>
@@ -1627,6 +1628,32 @@ cat > $R/xml/shortcuts.xml <<'EOF'
         </intent>
     </shortcut>
 </shortcuts>
+EOF
+
+cat > $R/values/widget_colors.xml <<'EOF'
+<?xml version="1.0" encoding="utf-8"?>
+<resources>
+    <color name="w_bg">#FFFFFF</color>
+    <color name="w_text">#1F1F1F</color>
+    <color name="w_sub">#5F6368</color>
+    <color name="w_icon">#444746</color>
+    <color name="w_muted">#9AA0A6</color>
+    <color name="w_empty">#E8EAED</color>
+    <color name="w_accent">#0B57D0</color>
+</resources>
+EOF
+
+cat > $R/values-night/widget_colors.xml <<'EOF'
+<?xml version="1.0" encoding="utf-8"?>
+<resources>
+    <color name="w_bg">#202124</color>
+    <color name="w_text">#E8EAED</color>
+    <color name="w_sub">#9AA0A6</color>
+    <color name="w_icon">#C4C7C5</color>
+    <color name="w_muted">#6F7378</color>
+    <color name="w_empty">#3C4043</color>
+    <color name="w_accent">#8AB4F8</color>
+</resources>
 EOF
 
 cat > $R/values/widget_strings.xml <<'EOF'
