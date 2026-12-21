@@ -242,6 +242,7 @@ function sch(r,d){const x=new Date(d+'T12:00');if(r.k==='w')return r.d.includes(
 function rs(r){let n=0;for(let i=0;i<400;i++){const d=ad(td(),-i);if(!sch(r,d))continue;if(r.log.includes(d))n++;else if(d!==td())break}return n}
 function rnext(r){for(let i=0;i<62;i++){const d=ad(td(),i);if(sch(r,d))return d}return''}
 // Dia a dia: rotina que repete todo dia (k:'w' com os 7 dias). Campos extras: pd (momento m/t/n ou ''), n (vezes por dia), cnt {data: vezes feitas}, who (eu/ela/nos; sem who = nos).
+// S.ddc (só neste aparelho): seção Dia a dia recolhida na tela Hoje; toque no título abre/fecha.
 // O dia só conta como feito (log) quando chega às n vezes, então a sequência 🔥 e o widget continuam iguais.
 const ALL7=r=>r.k==='w'&&(r.d||[]).length===7,isDD=ALL7,rn=r=>Math.max(1,+r.n||1),
 rc=(r,d)=>r.log.includes(d)?rn(r):Math.min(rn(r)-1,+((r.cnt||{})[d])||0),
@@ -260,7 +261,7 @@ function ddH(){const t=td(),R=ddL();if(!R.length)return`<p class="mu" style="mar
 const ok=R.filter(r=>r.log.includes(t)).length,cur=pdNow(),ord=[cur,'',...['m','t','n'].filter(k=>k!==cur)],
 G=ord.map(k=>[k,R.filter(r=>(r.pd||'')===k).sort((a,b)=>(a.log.includes(t)?1:0)-(b.log.includes(t)?1:0))]).filter(g=>g[1].length),
 row=r=>{const d=r.log.includes(t);return`<div class="ddr${d?' ok':''}">${rn(r)===1?`<label class="ck"><input type="checkbox"${d?' checked':''} onchange="rt('${r.id}')"> <span class="nm">${esc(r.t)}</span></label>`:`<span class="nm" style="flex:1">${esc(r.t)}</span>${rctl(r)}`}</div>`};
-return`<div class="dd"><h4><span>☀ Dia a dia</span><span class="mu">${ok===R.length?'tudo feito ✅':ok+' de '+R.length}</span></h4>${G.map(([k,L])=>(G.length>1?`<h5 class="pdh">${k?pdn(k):'🕒 Qualquer hora'}</h5>`:'')+L.map(row).join('')).join('')}</div>`}
+return`<div class="dd"><h4 onclick="S.ddc=!S.ddc;render()" style="cursor:pointer"><span>${S.ddc?'▸':'▾'} ☀ Dia a dia</span><span class="mu">${ok===R.length?'tudo feito ✅':ok+' de '+R.length}</span></h4>${S.ddc?'':G.map(([k,L])=>(G.length>1?`<h5 class="pdh">${k?pdn(k):'🕒 Qualquer hora'}</h5>`:'')+L.map(row).join('')).join('')}</div>`}
 let RO=false;
 function rstrip(){const t=td(),R=RV().filter(r=>sch(r,t)&&!isDD(r));if(!R.length)return'';const p=R.filter(r=>!r.log.includes(t)).length;
 return`<details class="rt"${RO?' open':''} ontoggle="RO=this.open"><summary>🔁 Rotinas de hoje · ${p?p+' pendente'+(p>1?'s':''):'tudo feito ✅'}</summary>${R.map(r=>`<label class="ck"><input type="checkbox"${r.log.includes(t)?' checked':''} onchange="rt('${r.id}')"> <span${r.log.includes(t)?' style="text-decoration:line-through;opacity:.6"':''}>${esc(r.t)}</span></label>`).join('')}</details>`}
