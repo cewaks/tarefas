@@ -32,7 +32,9 @@ alter table items enable row level security;
 
 create policy hh_sel on households for select using (id=my_household());
 create policy mem_sel on members for select using (household=my_household());
-create policy mem_upd on members for update using (user_id=auth.uid());
+-- cada pessoa muda só o próprio cadastro e não consegue se passar para outra casa
+create policy mem_upd on members for update using (user_id=auth.uid())
+  with check (user_id=auth.uid() and household=my_household());
 -- tarefas privadas só aparecem para quem criou
 create policy it_sel on items for select using (household=my_household() and (not priv or owner=auth.uid()));
 create policy it_ins on items for insert with check (household=my_household() and owner=auth.uid());
@@ -65,3 +67,7 @@ alter publication supabase_realtime add table public.items;
 -- Lembretes (dez/2026). Se a sua base já existia antes disso, rode só estas duas linhas:
 -- alter table items drop constraint items_kind_check;
 -- alter table items add constraint items_kind_check check (kind in ('task','rot','note'));
+
+-- Regra de acesso (dez/2026). Se a sua base já existia antes disso, rode só estas duas linhas:
+-- alter policy mem_upd on members using (user_id=auth.uid())
+--   with check (user_id=auth.uid() and household=my_household());
