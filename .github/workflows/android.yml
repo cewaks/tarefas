@@ -17,6 +17,8 @@ jobs:
         with:
           distribution: temurin
           java-version: 17
+      - name: Testes da sincronizacao
+        run: npm test
       - name: Instalar dependencias
         run: npm install
       - name: Preparar app
