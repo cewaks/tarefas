@@ -120,7 +120,7 @@ let U=null;
 function undo(){if(!U)return;if(U.mv){U.mv.forEach(o=>{const t=T(o.id);if(t)Object.assign(t,o)});U=null;toast('Desfeito');render();return}if(U.bulk){S.tasks.push(...U.bulk);U=null;toast('Desfeito');render();return}Object.assign(T(U.id),JSON.parse(U.s));S.sk=U.sk;if(U.nid)S.tasks=S.tasks.filter(x=>x.id!==U.nid);U=null;toast('Desfeito');render()}
 function fin(id){const t=T(id);if(t.st==='feito'){t.st='fazer';lg(t,'Reaberta')}else{U={id,s:JSON.stringify(t),sk:{...S.sk},nid:null};t.st='feito';t.foc=false;lg(t,'Concluída');
 if(S.sk.l!==td()){S.sk.n=S.sk.l===ad(td(),-1)?S.sk.n+1:1;S.sk.l=td()}
-if(t.per){const n=mk({...t,id:uid(),st:'fazer',lt:true,log:[],subs:t.subs.map(s=>({t:s.t,d:0})),due:addm(td(),t.per),up:td(),foc:false});S.tasks.push(n);U.nid=n.id}toast('Feito! 🎉'+(U.nid?' Volta sozinha na data.':''),1)}render()}
+if(t.per){const n=mk({...t,id:uid(),st:'fazer',lt:true,log:[],subs:t.subs.map(s=>({t:s.t,d:0})),due:nxd(t),d0:'',adi:0,adq:0,up:td(),foc:false});S.tasks.push(n);U.nid=n.id}toast('Feito! 🎉'+(U.nid?' Volta sozinha na data.':''),1)}render()}
 function sn(id){snm([id])}
 // Mover: escolhe dia e momento juntos. p: null mantém o que cada tarefa já tem, '' qualquer hora, m/t/n, 'h' hora marcada
 let MV=null;
@@ -133,9 +133,9 @@ modal(`<h3>Mover para quando?</h3><p class="mu">${esc(MV.n)}</p><h4>Dia</h4><div
 <button class="b" onclick="mvgo()">Mover para ${dl(MV.d)}${w}</button><button class="lk" onclick="mvx()">Tirar o dia e guardar em Depois</button>`)}
 const cps=ids=>ids.map(T).filter(Boolean).map(t=>JSON.parse(JSON.stringify(t)));
 function mvgo(){const m=MV,o=m.p==='h'?{tm:m.tm,pd:''}:m.p===null?{}:{tm:'',pd:m.p};post(m.ids,m.d,o)}
-function mvx(){const ids=MV.ids;U={mv:cps(ids)};ids.map(T).filter(Boolean).forEach(t=>{Object.assign(t,{due:'',tm:'',pd:'',lt:false});lg(t,'Ficou sem dia')});SEL.clear();cl();render();toast('Guardada'+(ids.length>1?'s':'')+' em Depois',1)}
-function post(ids,d,o){const u={mv:cps(ids)};ids.forEach(id=>{const t=T(id);if(!t)return;if(t.due&&d>t.due&&!t.lt)t.adi=(t.adi||0)+1;t.due=d;t.lt=false;if(t.st==='ideia')t.st='fazer';if(o)Object.assign(t,o);lg(t,'Movida para '+d+(t.tm?' '+t.tm:t.pd?' '+PDL[t.pd]:''))});U=u;SEL.clear();cl();render();toast((ids.length>1?ids.length+' movidas':'Movida')+' para '+dl(d),1);encChk(ids)}
-function cb(id){const t=T(id),s=n=>()=>{t.due=ad(td(),n);lg(t,'Cobrou '+t.wn+'. Novo dia: '+t.due);cl();render()};pick('Cobrei! Cobrar de novo em…',[['Amanhã',s(1)],['3 dias',s(3)],['1 semana',s(7)]])}
+function mvx(){const ids=MV.ids;U={mv:cps(ids)};ids.map(T).filter(Boolean).forEach(t=>{kp(t);Object.assign(t,{due:'',tm:'',pd:'',lt:false});lg(t,'Ficou sem dia')});SEL.clear();cl();render();toast('Guardada'+(ids.length>1?'s':'')+' em Depois',1)}
+function post(ids,d,o){const u={mv:cps(ids)};ids.forEach(id=>{const t=T(id);if(!t)return;if(t.due&&d>t.due&&!t.lt)t.adi=(t.adi||0)+1;kp(t);t.due=d;t.lt=false;if(t.st==='ideia')t.st='fazer';if(o)Object.assign(t,o);lg(t,'Movida para '+d+(t.tm?' '+t.tm:t.pd?' '+PDL[t.pd]:''))});U=u;SEL.clear();cl();render();toast((ids.length>1?ids.length+' movidas':'Movida')+' para '+dl(d),1);encChk(ids)}
+function cb(id){const t=T(id),s=n=>()=>{kp(t);t.due=ad(td(),n);lg(t,'Cobrou '+t.wn+'. Novo dia: '+t.due);cl();render()};pick('Cobrei! Cobrar de novo em…',[['Amanhã',s(1)],['3 dias',s(3)],['1 semana',s(7)]])}
 function fd(){const x=td(),L=V().filter(t=>t.st!=='feito'&&t.st!=='ideia'&&t.due&&t.due<=x),dn=S.tasks.reduce((n,t)=>n+t.log.filter(l=>l.m==='Concluída'&&l.d===x).length,0);
 modal(`<h3>🌙 Fechar o dia</h3><p class="mu">✅ ${dn} concluída${dn===1?'':'s'} hoje.</p>${L.length?`<p class="mu">Marque o que passa para amanhã:</p><div class="pl">${L.map(t=>`<label class="ck"><input type="checkbox" value="${t.id}" checked> ${esc(t.t)}</label>`).join('')}</div><button class="b" onclick="fg()">Passar para amanhã</button>`:'<p>Nada pendente para hoje 🎉</p>'}`)}
 function fg(){const c=[...document.querySelectorAll('.pl input')].filter(e=>e.checked).map(e=>e.value);if(c.length)post(c,ad(td(),1));else cl()}
@@ -149,12 +149,13 @@ modal(`<h3>${id?'Editar':'Nova'} tarefa</h3>${i('t','Título')}
 <label class="ck"><input id="fw" type="checkbox"${w?' checked':''} onchange="$('#fww').style.display=this.checked?'':'none'"> Esperando alguém</label><div id="fww"${w?'':' style="display:none"'}>${i('wn','Quem?')}</div>
 <details class="mo"${t.per||t.lt?' open':''}><summary>Repetir ou esconder até o dia</summary>
 <div class="r2"><label>Ao concluir, voltar em<select id="fper">${o([[0,'Não repetir'],[1,'1 mês'],[3,'3 meses'],[6,'6 meses'],[12,'1 ano'],[24,'2 anos']],t.per||0)}</select></label><label>Ou outro prazo (meses)<input id="fper2" type="number" min="1" value="${t.per&&![1,3,6,12,24].includes(t.per)?t.per:''}"></label></div>
+<label>Sempre no dia do mês (opcional)<input id="fdm" type="number" min="1" max="31" value="${t.dm||''}"></label>
 <label class="ck"><input id="flt" type="checkbox"${t.lt?' checked':''}> Esconder em Depois até chegar o dia</label></details>
 ${id&&t.due?`<a class="b g" href="${gc(t)}" target="_blank" rel="noopener">Adicionar ao Google Agenda</a>`:''}
 ${t.log.length?`<div class="lg">${t.log.slice(-4).map(l=>l.d+': '+esc(l.m)).join('<br>')}</div>`:''}
 <div class="r2"><button class="b" onclick="sv(${!!id})">Salvar</button>${id?`<button class="b d" onclick="rm('${t.id}')">Excluir</button>`:'<button class="b g" onclick="cl()">Cancelar</button>'}</div>`)}
 function sv(ex){const t=window._t,g=k=>$('#f'+k).value,due=g('due'),tm=due?g('tm'):'',lt=$('#flt').checked;if(!g('t').trim())return toast('Dê um título');if(lt&&!due)return toast('Para esconder, escolha um dia');
-Object.assign(t,{t:g('t').trim(),st:t.st==='feito'?'feito':$('#fw').checked?'aguardando':due||t.st==='aguardando'?'fazer':t.st,lt:lt&&due>td(),per:+g('per2')||+g('per')||0,due,tm,pd:due&&!tm?g('pd'):'',wn:g('wn'),nt:g('nt')});
+if(due!==t.due)t.d0='';Object.assign(t,{t:g('t').trim(),st:t.st==='feito'?'feito':$('#fw').checked?'aguardando':due||t.st==='aguardando'?'fazer':t.st,lt:lt&&due>td(),per:+g('per2')||+g('per')||0,dm:Math.min(31,Math.max(0,+g('dm')||0)),due,tm,pd:due&&!tm?g('pd'):'',wn:g('wn'),nt:g('nt')});
 const old=t.subs;t.subs=g('sb').split('\n').map(x=>x.trim()).filter(Boolean).map(x=>({t:x,d:(old.find(q=>q.t===x)||{}).d||0}));
 t.up=td();if(!ex)S.tasks.push(t);cl();render()}
 function rm(id){SEL.delete(id);S.tasks=S.tasks.filter(t=>t.id!==id);cl();render()}
@@ -173,10 +174,35 @@ if(!d)r=r0;if(tm&&!d){const n=new Date(),[a,b]=tm.split(':').map(Number);d=a*60+
 r=r.replace(/^[,;:\-–\s]+|[,;:\-–\s]+$/g,'');if(!r)r=x;
 let t=r,n='';if(r.length>70){t=r.split(/[.!?;]/)[0]||r;if(t.length>60)t=t.slice(0,60).replace(/\s\S*$/,'')+'…';n=x}
 return{t:t[0].toUpperCase()+t.slice(1),nt:n,due:d,tm:d?tm:'',pd:d?pd:'',st:d?'fazer':'ideia'}}
+// Repetição na frase. Semanal ou diária vira rotina; mensal ou anual vira tarefa que volta na data (e continua atrasada se passar do dia).
+const WD={dom:0,seg:1,ter:2,qua:3,qui:4,sex:5,sab:6};
+function frase(x){x=x.trim().replace(/\s+/g,' ');const DW='(?:domingo|segunda|ter[çc]a|quarta|quinta|sexta|s[áa]bado|dom|seg|ter|qua|qui|sex|s[áa]b)s?(?:-feiras?)?',cd=w=>WD[w.normalize('NFD').replace(/[\u0300-\u036f]/g,'').slice(0,3).toLowerCase()];
+let m,r=x;const cut=(re,by)=>{const k=r.match(new RegExp('(?<![\\p{L}\\d])(?:'+re+')(?![\\p{L}\\d])','iu'));if(k)r=(r.slice(0,k.index)+' '+(by?by(k):'')+' '+r.slice(k.index+k[0].length)).replace(/\s+/g,' ').trim();return k},
+tar=(per,dm)=>{const p=sm(r);if(!p.due){p.due=td();p.st='fazer'}return{...p,per,dm:dm||0,lt:p.due>td()}},
+rot=(d,pd)=>{const p=sm('hoje '+r),t=/(?<![\p{L}])(?:de|pela|à|a)\s+(?:manh[ãa]|tarde|noite)(?![\p{L}])/iu.test(r);return{rot:1,t:p.t,k:'w',d,pd:pd||p.pd,tms:p.tm&&!t?[p.tm]:[]}};
+if(cut('todo\\s+dia\\s+(\\d{1,2}/\\d{1,2})(?!/)',k=>k[1])||cut('todos?\\s+(?:os\\s+)?anos?|anualmente'))return tar(12);
+if((m=cut('todo\\s+dia\\s+(\\d{1,2})(?![h:/])(?:\\s+(?:do|de\\s+cada)\\s+m[êe]s)?',k=>'dia '+k[1]))&&+m[1]>=1&&+m[1]<=31)return tar(1,+m[1]);
+if(m)r=x;
+if(m=cut('a\\s+cada\\s+(\\d{1,2})\\s+(m[êe]s|meses|anos?)'))return tar(Math.max(1,+m[1])*(/^a/i.test(m[2])?12:1));
+if(cut('todos?\\s+(?:os\\s+)?m[êe]s(?:es)?|mensalmente')){const k=r.match(/(?<![\p{L}\d])dia\s+(\d{1,2})(?![\p{L}\d/])/iu);return tar(1,k?+k[1]:0)}
+if(cut('(?:de\\s+)?(?:segunda|seg)\\s+(?:a|à|até)\\s+(?:sexta|sex)(?:-feira)?|(?:todos?\\s+(?:os\\s+)?)?dias?\\s+[úu]te(?:is|l)|todo\\s+dia\\s+[úu]til'))return rot([1,2,3,4,5]);
+if(cut('(?:todos?\\s+(?:os\\s+)?|nos\\s+)(?:fim|fins|finais|final)\\s+de\\s+semana'))return rot([0,6]);
+if(m=cut('(?:tod[ao]s?\\s+(?:[ao]s\\s+)?)('+DW+'(?:(?:\\s*,\\s*|\\s+e\\s+)(?:tod[ao]\\s+)?'+DW+')*)'))return rot([...new Set((m[1].match(new RegExp('(?<![\\p{L}])'+DW+'(?![\\p{L}])','giu'))||[]).map(cd))].sort());
+if(m=cut('tod[ao]s?\\s+(?:as\\s+)?(manh[ãa]|tarde|noite)s?'))return rot([0,1,2,3,4,5,6],m[1][0].toLowerCase());
+if(cut('todos?\\s+(?:os\\s+)?dias?|diariamente'))return rot([0,1,2,3,4,5,6]);
+return sm(x)}
+const rpl=t=>t.per===1?(t.dm?'todo dia '+t.dm:'todo mês'):t.per===12?'todo ano':'a cada '+perl(t.per);
+// Próxima data: com dia fixo ou anual conta a partir do vencimento; sem isso, a partir da conclusão
+// d0 guarda o vencimento original quando a tarefa é adiada, para o adiamento não mudar as próximas datas
+const kp=t=>{if(t.per&&t.due&&!t.d0)t.d0=t.due};
+function nxd(t){const b=t.d0||t.due;if(!b||!(t.dm||t.per%12===0))return addm(td(),t.per);const D=t.dm||+b.slice(8),x=td();let y=+b.slice(0,4),m=+b.slice(5,7)-1,d;
+do{m+=t.per;d=ymd(new Date(y,m,Math.min(D,new Date(y,m+1,0).getDate()),12))}while(d<=x);return d}
+const addR=p=>S.rot.push({id:uid(),t:p.t,k:'w',d:p.d,m:1,log:[],c:S.me,priv:false,pd:p.pd,n:1,who:S.me,tms:p.tms}),
+rqd=p=>p.rot?'Rotina: '+(rdesc({...p,n:1})).replace(/^T/,'t'):(p.per?cap(rpl(p))+', a partir de ':'')+(p.per?dl(p.due)+(p.tm?' às '+p.tm:''):qd(p));
 function qd(p){return(p.due===td()?'hoje':p.due===ad(td(),1)?'amanhã':new Date(p.due+'T12:00').toLocaleDateString('pt-BR',{weekday:'long',day:'numeric',month:'numeric'}))+(p.tm?' às '+p.tm:'')}
-function qh(){const v=$('#q').value.trim(),e=$('#qh');if(!e)return;const p=v&&S.view!=='notas'?sm(v):null;e.textContent=p&&p.due?(z=>z[0].toUpperCase()+z.slice(1))(qd(p))+' · “'+p.t+'”':'';e.style.display=e.textContent?'':'none';const mc=!v&&(SRN()||SRW());$('#mic').style.display=mc?'':'none';$('#snd').style.display=mc?'none':''}
+function qh(){const v=$('#q').value.trim(),e=$('#qh');if(!e)return;const p=v&&S.view!=='notas'?frase(v):null;e.textContent=p&&(p.due||p.rot)?cap(rqd(p))+' · “'+p.t+'”':'';e.style.display=e.textContent?'':'none';const mc=!v&&(SRN()||SRW());$('#mic').style.display=mc?'':'none';$('#snd').style.display=mc?'none':''}
 function add(){const v=$('#q').value.trim();if(!v)return;$('#q').value='';if(S.view==='notas'){S.notes.push({id:uid(),t:'',x:v,pin:false,priv:false,c:S.me,up:new Date().toISOString()});toast('Lembrete guardado');render();return}
-let p=sm(v);if(!p.due&&S.view==='hoje'&&DAY>td())p={...p,due:DAY,st:'fazer'};S.tasks.push(mk({c:S.me,...p}));toast(p.due?'Criada para '+qd(p):'Guardada em Depois');render()}
+let p=frase(v);if(p.rot){addR(p);toast(rqd(p));render();return}if(!p.due&&S.view==='hoje'&&DAY>td())p={...p,due:DAY,st:'fazer'};S.tasks.push(mk({c:S.me,...p}));toast(p.per?rqd(p):p.due?'Criada para '+qd(p):'Guardada em Depois');render()}
 function bellm(){modal(`<h3>🔔 Avisos</h3><p class="mu">O app avisa só nas tarefas e rotinas que têm horário.</p><button class="b g" onclick="ntest()">Enviar teste agora</button>`)}
 function ntest(){const LN=Capacitor.Plugins&&Capacitor.Plugins.LocalNotifications;if(!LN)return toast('Plugin de notificações indisponível neste app');
 LN.requestPermissions().then(async r=>{if(r.display!=='granted')return toast('Permissão negada. Libere em Configurações > Apps > Tarefas > Notificações');
@@ -239,10 +265,10 @@ const DS=['Dom','Seg','Ter','Qua','Qui','Sex','Sáb'],fm=x=>x?x.slice(8)+'/'+x.s
 perl=n=>n%12===0?(n===12?'1 ano':n/12+' anos'):n+(n===1?' mês':' meses');
 function addm(d,m){const x=new Date(d+'T12:00');x.setMonth(x.getMonth()+m);return ymd(x)}
 function wake(){let c=0;S.tasks.forEach(t=>{if(t.lt&&t.due&&t.due<=td()){t.lt=false;if(t.st!=='aguardando')t.st='fazer';lg(t,'Voltou de Depois');c++}});if(c){save();render();toast(c+' tarefa'+(c>1?'s voltaram':' voltou')+' de Depois')}}
-function wk1(id){const t=T(id);U={mv:cps([id])};t.lt=false;if(t.st!=='aguardando')t.st='fazer';t.due=td();lg(t,'Trazida de Depois');render();toast('Trazida para hoje',1)}
+function wk1(id){const t=T(id);U={mv:cps([id])};t.lt=false;if(t.st!=='aguardando')t.st='fazer';kp(t);t.due=td();lg(t,'Trazida de Depois');render();toast('Trazida para hoje',1)}
 // Tela Depois: tudo o que não está na semana da tela Dia
 function vl(){const x=td(),A=S.tasks.filter(t=>t.st!=='feito'),N=A.filter(t=>!t.due),dia={b:'Dar um dia',f:'sn'},j=(a,o)=>a.map(t=>row(t,typeof o==='function'?o(t):o)).join(''),bd=(a,b)=>a.due.localeCompare(b.due),
-h=sec('Esperando alguém',j(N.filter(t=>t.st==='aguardando'),dia))+sec('Ideias',j(N.filter(t=>t.st==='ideia'),dia))+sec('Sem dia',j(N.filter(t=>t.st!=='aguardando'&&t.st!=='ideia'),dia))+sec('Mais para frente',j(A.filter(t=>t.due>ad(x,6)&&!t.lt).sort(bd),{d:1}))+sec('Volta sozinha na data',j(A.filter(t=>t.lt&&t.due).sort(bd),t=>({d:1,b:'Trazer',f:'wk1',m:t.per?'a cada '+perl(t.per):''})));
+h=sec('Esperando alguém',j(N.filter(t=>t.st==='aguardando'),dia))+sec('Ideias',j(N.filter(t=>t.st==='ideia'),dia))+sec('Sem dia',j(N.filter(t=>t.st!=='aguardando'&&t.st!=='ideia'),dia))+sec('Mais para frente',j(A.filter(t=>t.due>ad(x,6)&&!t.lt).sort(bd),{d:1}))+sec('Volta sozinha na data',j(A.filter(t=>t.lt&&t.due).sort(bd),t=>({d:1,b:'Trazer',f:'wk1',m:t.per?rpl(t):''})));
 return h||'<p class="mu" style="padding:12px 6px">Nada guardado. O que você anotar sem dia aparece aqui.</p>'}
 function sch(r,d){const x=new Date(d+'T12:00');if(r.k==='w')return r.d.includes(x.getDay());return x.getDate()===Math.min(r.m,new Date(x.getFullYear(),x.getMonth()+1,0).getDate())}
 function rs(r){let n=0;for(let i=0;i<400;i++){const d=ad(td(),-i);if(!sch(r,d))continue;if(r.log.includes(d))n++;else if(d!==td())break}return n}
@@ -333,7 +359,7 @@ const hid=s=>{let h=0;for(let i=0;i<s.length;i++)h=(h*31+s.charCodeAt(i))|0;h=Ma
 L.slice(0,150).forEach(({key,...x})=>{let id=hid(key);while(N.has(id))id++;N.set(id,{...x,id})});
 const fut=x=>{const a=x.schedule&&x.schedule.at;return!a||new Date(a).getTime()>Date.now()},old=pd.notifications.filter(x=>x.id!==999999&&x.id!==999998&&!N.has(x.id)&&fut(x));
 if(old.length)await LN.cancel({notifications:old.map(x=>({id:x.id}))});if(N.size)await LN.schedule({notifications:[...N.values()]})}catch(e){}},1500)}
-function snz(id){const t=T(id);if(!t)return;const w=new Date(Date.now()+3*36e5);if(t.due&&ymd(w)>t.due)t.adi=(t.adi||0)+1;t.due=ymd(w);t.tm=String(w.getHours()).padStart(2,'0')+':'+String(w.getMinutes()).padStart(2,'0');lg(t,'Adiada para '+t.due+' '+t.tm);render();toast('Adiada para '+fm(t.due)+' às '+t.tm)}
+function snz(id){const t=T(id);if(!t)return;const w=new Date(Date.now()+3*36e5);if(t.due&&ymd(w)>t.due)t.adi=(t.adi||0)+1;kp(t);t.due=ymd(w);t.tm=String(w.getHours()).padStart(2,'0')+':'+String(w.getMinutes()).padStart(2,'0');lg(t,'Adiada para '+t.due+' '+t.tm);render();toast('Adiada para '+fm(t.due)+' às '+t.tm)}
 function lnL(){if(!isN())return;const LN=Capacitor.Plugins&&Capacitor.Plugins.LocalNotifications;if(!LN)return;
 LN.addListener('localNotificationActionPerformed',e=>{const x=(e.notification&&e.notification.extra)||{},a=e.actionId;
 if(x.k==='fd')return fd();if(x.k==='sum'||x.k==='dd')return go('hoje');if(x.k==='rev')return rev();if(!x.id)return;if(x.rot){const r=S.rot.find(z=>z.id===x.id);if(!r)return;if(a==='done'){if(!r.log.includes(td()))rt(x.id)}else if(a==='later'||a==='more'){LN.schedule({notifications:[{id:999998,title:'🔁 '+r.t,body:'Lembrete adiado',actionTypeId:'TAREFA',extra:x,schedule:{at:new Date(Date.now()+36e5),allowWhileIdle:true}}]});toast('Lembro de novo em 1 hora')}else go('rotinas');return}const t=T(x.id);

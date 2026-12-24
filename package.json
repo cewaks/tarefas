@@ -3,7 +3,7 @@
  "version": "1.0.0",
  "private": true,
  "scripts": {
-  "test": "node --test tests/sync.test.js"
+  "test": "node --test tests/sync.test.js tests/frase.test.js"
  },
  "dependencies": {
   "@capacitor/android": "^6.1.0",
