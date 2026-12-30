@@ -227,6 +227,19 @@ public class WidgetBridgePlugin extends Plugin {
     call.resolve(o);
   }
 
+  // Pede ao celular para pôr o widget Agora na tela inicial (Android 8 ou mais novo)
+  @PluginMethod
+  public void pinAgora(PluginCall call) {
+    boolean ok = false;
+    try {
+      if (android.os.Build.VERSION.SDK_INT >= 26)
+        ok = AppWidgetManager.getInstance(getContext()).requestPinAppWidget(new ComponentName(getContext(), AgoraWidget.class), null, null);
+    } catch (Exception e) {}
+    JSObject o = new JSObject();
+    o.put("ok", ok);
+    call.resolve(o);
+  }
+
   @PluginMethod
   public void minimize(PluginCall call) {
     getActivity().moveTaskToBack(true);
@@ -365,9 +378,12 @@ public class AgoraNotif extends BroadcastReceiver {
   }
 
   static void update(Context c) {
-    if (!isOn(c)) { nm(c).cancel(NID); schedule(c, 0); return; }
+    boolean on = isOn(c), widget = AgoraWidget.refreshAll(c);
+    if (!on) nm(c).cancel(NID);
+    if (!on && !widget) { schedule(c, 0); return; }
     long now = System.currentTimeMillis(), quiet = prefs(c).getLong(QUIET, 0);
     List<WidgetService.Row> rows = WidgetService.collect(c, midnight(now), 1, true).get(0);
+    if (!on) { schedule(c, nextTick(rows, now, 0)); return; }
     List<WidgetService.Row> q = queue(rows, now, skips(c, WidgetService.ymd(Calendar.getInstance())), quiet > now);
     if (q.isEmpty()) nm(c).cancel(NID); else show(c, q, now);
     schedule(c, nextTick(rows, now, quiet));
@@ -375,12 +391,14 @@ public class AgoraNotif extends BroadcastReceiver {
 
   // Quando olhar de novo: na próxima mudança de hora de algo, no fim da pausa, ou em 1 hora
   static long nextTick(List<WidgetService.Row> rows, long now, long quiet) {
-    long t = now + HOUR;
+    Calendar tomorrow = midnight(now);
+    tomorrow.add(Calendar.DAY_OF_MONTH, 1);
+    long t = Math.min(now + HOUR, tomorrow.getTimeInMillis());
     if (quiet > now) t = Math.min(t, quiet);
     for (WidgetService.Row r : rows) {
       long at = startOf(r, now);
       if (at < 0) continue;
-      for (long x : new long[]{at - HOUR, at - 10 * MIN, at + 10 * MIN}) if (x > now) t = Math.min(t, x);
+      for (long x : new long[]{at - HOUR, at - 10 * MIN, at, at + 10 * MIN, r.end}) if (x > now) t = Math.min(t, x);
     }
     return Math.max(t, now + MIN);
   }
@@ -452,6 +470,240 @@ cat > $R/drawable/ic_agora.xml <<'EOF'
 <vector xmlns:android="http://schemas.android.com/apk/res/android" android:width="24dp" android:height="24dp" android:viewportWidth="24" android:viewportHeight="24">
     <path android:fillColor="#FFFFFFFF" android:pathData="M9,16.2L4.8,12l-1.4,1.4L9,19 21,7l-1.4,-1.4z" />
 </vector>
+EOF
+
+cat > $J/AgoraWidget.java <<'EOF'
+package com.tarefas.casa;
+
+import android.app.PendingIntent;
+import android.appwidget.AppWidgetManager;
+import android.appwidget.AppWidgetProvider;
+import android.content.ComponentName;
+import android.content.Context;
+import android.content.Intent;
+import android.net.Uri;
+import android.view.View;
+import android.widget.RemoteViews;
+import android.widget.RemoteViewsService;
+import java.util.ArrayList;
+import java.util.Calendar;
+import java.util.HashSet;
+import java.util.List;
+import java.util.Set;
+
+// Widget "Agora": a tarefa ou o evento da vez em destaque, com Feito, e embaixo o resto de hoje e amanhã.
+public class AgoraWidget extends AppWidgetProvider {
+  static class Plan { WidgetService.Row lead; List<WidgetService.Row> rest = new ArrayList<>(); }
+
+  // Mesma ordem do aviso da barra. O que foi pulado lá fica por último aqui, em vez de sumir.
+  static Plan plan(List<WidgetService.Row> today, List<WidgetService.Row> tomorrow, long now, Set<String> skip) {
+    Plan p = new Plan();
+    List<WidgetService.Row> q = AgoraNotif.queue(today, now, skip, false);
+    if (!q.isEmpty()) p.lead = q.get(0);
+    for (WidgetService.Row r : today) // evento em andamento
+      if (r.kind == WidgetService.EVENT && r.sort != 0 && r != p.lead && !q.contains(r) && r.begin <= now && r.end > now) { r.sub = "Agora, até " + WidgetService.hm(r.end); p.rest.add(r); }
+    for (int i = 1; i < q.size(); i++) p.rest.add(label(q.get(i), now));
+    for (WidgetService.Row r : AgoraNotif.queue(today, now, new HashSet<String>(), false)) if (!q.contains(r) && !p.rest.contains(r)) p.rest.add(label(r, now));
+    for (WidgetService.Row r : today) if (r.kind == WidgetService.EVENT && r.sort == 0) { r.sub = "Hoje, o dia todo"; p.rest.add(r); }
+    for (WidgetService.Row r : tomorrow) {
+      if (r.kind != WidgetService.TASK && r.kind != WidgetService.EVENT) continue;
+      r.sub = r.sub.isEmpty() ? "Amanhã" : "Amanhã, " + r.sub;
+      p.rest.add(r);
+    }
+    return p;
+  }
+
+  static WidgetService.Row label(WidgetService.Row r, long now) { r.sub = AgoraNotif.when(r, now); return r; }
+
+  static Plan load(Context c) {
+    long now = System.currentTimeMillis();
+    List<List<WidgetService.Row>> d = WidgetService.collect(c, AgoraNotif.midnight(now), 2, true);
+    return plan(d.get(0), d.get(1), now, AgoraNotif.skips(c, WidgetService.ymd(Calendar.getInstance())));
+  }
+
+  static int[] ids(Context c) { return AppWidgetManager.getInstance(c).getAppWidgetIds(new ComponentName(c, AgoraWidget.class)); }
+
+  // Diz se há algum na tela
+  static boolean refreshAll(Context c) {
+    int[] ids = ids(c);
+    if (ids == null || ids.length == 0) return false;
+    AppWidgetManager m = AppWidgetManager.getInstance(c);
+    Plan p = load(c);
+    for (int id : ids) upd(c, m, id, p);
+    return true;
+  }
+
+  @Override
+  public void onUpdate(Context c, AppWidgetManager m, int[] ids) { AgoraNotif.update(c); }
+
+  @Override
+  public void onDisabled(Context c) { AgoraNotif.update(c); }
+
+  static void upd(Context c, AppWidgetManager m, int id, Plan p) {
+    RemoteViews v = new RemoteViews(c.getPackageName(), R.layout.widget_agora);
+    WidgetService.Row r = p.lead;
+    boolean task = r != null && r.kind == WidgetService.TASK;
+    v.setTextViewText(R.id.agwhen, r == null ? "Agora" : r.kind == WidgetService.EVENT && r.begin <= System.currentTimeMillis() ? "Agora, até " + WidgetService.hm(r.end) : AgoraNotif.when(r, System.currentTimeMillis()));
+    v.setTextViewText(R.id.agtitle, r == null ? "Tudo feito por hoje" : r.title);
+    v.setViewVisibility(R.id.agdone, task ? View.VISIBLE : View.GONE);
+    int flags = PendingIntent.FLAG_UPDATE_CURRENT | PendingIntent.FLAG_IMMUTABLE;
+    Intent open;
+    if (r == null) open = new Intent(c, MainActivity.class).setFlags(Intent.FLAG_ACTIVITY_NEW_TASK | Intent.FLAG_ACTIVITY_CLEAR_TOP);
+    else {
+      open = new Intent(c, WidgetClickActivity.class).setData(Uri.fromParts("agora", AgoraNotif.keyOf(r), null));
+      if (task) open.putExtra("task_id", r.id);
+      else { open.putExtra("ev_id", r.evId); open.putExtra("begin", r.begin); open.putExtra("end", r.end); }
+    }
+    v.setOnClickPendingIntent(R.id.aghero, PendingIntent.getActivity(c, 23, open, flags));
+    if (task) v.setOnClickPendingIntent(R.id.agdone, AgoraNotif.act(c, AgoraNotif.A_DONE, r.id));
+    v.setOnClickPendingIntent(R.id.agref, TarefasWidget.refreshPi(c));
+    Intent quick = new Intent(c, MainActivity.class).setFlags(Intent.FLAG_ACTIVITY_NEW_TASK | Intent.FLAG_ACTIVITY_CLEAR_TOP).putExtra("quick", "1");
+    v.setOnClickPendingIntent(R.id.agadd, PendingIntent.getActivity(c, 2, quick, flags));
+
+    Intent svc = new Intent(c, Service.class).putExtra(AppWidgetManager.EXTRA_APPWIDGET_ID, id);
+    svc.setData(Uri.parse(svc.toUri(Intent.URI_INTENT_SCHEME)));
+    v.setRemoteAdapter(R.id.aglist, svc);
+    v.setPendingIntentTemplate(R.id.aglist, PendingIntent.getActivity(c, 1, new Intent(c, WidgetClickActivity.class), PendingIntent.FLAG_UPDATE_CURRENT | PendingIntent.FLAG_MUTABLE));
+    m.updateAppWidget(id, v);
+    m.notifyAppWidgetViewDataChanged(id, R.id.aglist);
+  }
+
+  public static class Service extends RemoteViewsService {
+    @Override
+    public RemoteViewsFactory onGetViewFactory(Intent i) {
+      final Context c = getApplicationContext();
+      return new RemoteViewsFactory() {
+        private List<WidgetService.Row> rows = new ArrayList<>();
+        @Override public void onCreate() {}
+        @Override public void onDestroy() {}
+        @Override public void onDataSetChanged() { rows = load(c).rest; }
+        @Override public int getCount() { return rows.size(); }
+        @Override public RemoteViews getViewAt(int p) { return p < rows.size() ? WidgetService.render(c, rows.get(p), p, false) : new RemoteViews(c.getPackageName(), R.layout.widget_item); }
+        @Override public RemoteViews getLoadingView() { return null; }
+        @Override public int getViewTypeCount() { return 1; }
+        @Override public long getItemId(int p) { return p; }
+        @Override public boolean hasStableIds() { return false; }
+      };
+    }
+  }
+}
+EOF
+
+cat > $R/layout/widget_agora.xml <<'EOF'
+<?xml version="1.0" encoding="utf-8"?>
+<LinearLayout xmlns:android="http://schemas.android.com/apk/res/android"
+    android:layout_width="match_parent"
+    android:layout_height="match_parent"
+    android:orientation="vertical"
+    android:background="@drawable/widget_bg"
+    android:paddingStart="12dp"
+    android:paddingEnd="12dp"
+    android:paddingTop="10dp"
+    android:paddingBottom="6dp">
+    <LinearLayout
+        android:layout_width="match_parent"
+        android:layout_height="wrap_content"
+        android:orientation="horizontal"
+        android:gravity="center_vertical"
+        android:paddingStart="4dp">
+        <TextView
+            android:id="@+id/agwhen"
+            android:layout_width="0dp"
+            android:layout_height="wrap_content"
+            android:layout_weight="1"
+            android:text="Agora"
+            android:maxLines="1"
+            android:ellipsize="end"
+            android:textColor="@color/w_accent"
+            android:textSize="14sp"
+            android:fontFamily="sans-serif-medium" />
+        <TextView
+            android:id="@+id/agref"
+            android:layout_width="36dp"
+            android:layout_height="36dp"
+            android:layout_marginEnd="4dp"
+            android:gravity="center"
+            android:contentDescription="Atualizar"
+            android:text="↻"
+            android:textColor="@color/w_icon"
+            android:textSize="22sp" />
+        <TextView
+            android:id="@+id/agadd"
+            android:layout_width="36dp"
+            android:layout_height="36dp"
+            android:gravity="center"
+            android:contentDescription="Anotar"
+            android:text="+"
+            android:textColor="#ffffff"
+            android:textSize="22sp"
+            android:background="@drawable/widget_add" />
+    </LinearLayout>
+    <LinearLayout
+        android:id="@+id/aghero"
+        android:layout_width="match_parent"
+        android:layout_height="wrap_content"
+        android:orientation="horizontal"
+        android:gravity="center_vertical"
+        android:minHeight="44dp"
+        android:paddingStart="4dp"
+        android:paddingBottom="8dp">
+        <TextView
+            android:id="@+id/agtitle"
+            android:layout_width="0dp"
+            android:layout_height="wrap_content"
+            android:layout_weight="1"
+            android:text="Carregando…"
+            android:maxLines="2"
+            android:ellipsize="end"
+            android:textColor="@color/w_text"
+            android:textSize="20sp"
+            android:textStyle="bold" />
+        <TextView
+            android:id="@+id/agdone"
+            android:layout_width="wrap_content"
+            android:layout_height="40dp"
+            android:layout_marginStart="10dp"
+            android:paddingStart="18dp"
+            android:paddingEnd="18dp"
+            android:gravity="center"
+            android:text="Feito"
+            android:textColor="@color/w_onaccent"
+            android:textSize="15sp"
+            android:fontFamily="sans-serif-medium"
+            android:background="@drawable/widget_feito"
+            android:visibility="gone" />
+    </LinearLayout>
+    <ListView
+        android:id="@+id/aglist"
+        android:layout_width="match_parent"
+        android:layout_height="0dp"
+        android:layout_weight="1"
+        android:divider="@null"
+        android:dividerHeight="0dp"
+        android:scrollbars="none" />
+</LinearLayout>
+EOF
+
+cat > $R/drawable/widget_feito.xml <<'EOF'
+<?xml version="1.0" encoding="utf-8"?>
+<shape xmlns:android="http://schemas.android.com/apk/res/android" android:shape="rectangle">
+    <solid android:color="@color/w_accent" />
+    <corners android:radius="20dp" />
+</shape>
+EOF
+
+cat > $R/xml/widget_agora_info.xml <<'EOF'
+<?xml version="1.0" encoding="utf-8"?>
+<appwidget-provider xmlns:android="http://schemas.android.com/apk/res/android"
+    android:minWidth="250dp"
+    android:minHeight="180dp"
+    android:minResizeWidth="180dp"
+    android:minResizeHeight="110dp"
+    android:resizeMode="horizontal|vertical"
+    android:updatePeriodMillis="1800000"
+    android:initialLayout="@layout/widget_agora"
+    android:widgetCategory="home_screen"
+    android:description="@string/widget_agora_desc" />
 EOF
 
 cat > $J/WidgetClickActivity.java <<'EOF'
@@ -1834,6 +2086,7 @@ cat > $R/values/widget_colors.xml <<'EOF'
     <color name="w_muted">#9AA0A6</color>
     <color name="w_empty">#E8EAED</color>
     <color name="w_accent">#0B57D0</color>
+    <color name="w_onaccent">#FFFFFF</color>
 </resources>
 EOF
 
@@ -1847,6 +2100,7 @@ cat > $R/values-night/widget_colors.xml <<'EOF'
     <color name="w_muted">#6F7378</color>
     <color name="w_empty">#3C4043</color>
     <color name="w_accent">#8AB4F8</color>
+    <color name="w_onaccent">#202124</color>
 </resources>
 EOF
 
@@ -1854,6 +2108,7 @@ cat > $R/values/widget_strings.xml <<'EOF'
 <?xml version="1.0" encoding="utf-8"?>
 <resources>
     <string name="widget_desc">Agenda e tarefas dos próximos 14 dias</string>
+    <string name="widget_agora_desc">A tarefa ou o evento da vez e o que vem depois</string>
     <string name="widget_month_desc">Mês com eventos e tarefas</string>
     <string name="sc_add">Anotar</string>
     <string name="sc_add_long">Anotar nova tarefa</string>
@@ -1865,7 +2120,7 @@ M=android/app/src/main/AndroidManifest.xml
 # ler a agenda do celular (todos os calendários sincronizados)
 sed -i 's#<application#<uses-permission android:name="android.permission.READ_CALENDAR"/><application#' $M
 # widget, serviço e atividade de clique
-sed -i 's#</application>#<receiver android:name=".TarefasWidget" android:exported="true" android:label="Tarefas · Agenda"><intent-filter><action android:name="android.appwidget.action.APPWIDGET_UPDATE"/></intent-filter><meta-data android:name="android.appwidget.provider" android:resource="@xml/widget_info"/></receiver><service android:name=".WidgetService" android:permission="android.permission.BIND_REMOTEVIEWS" android:exported="false"/><service android:name=".DayService" android:permission="android.permission.BIND_REMOTEVIEWS" android:exported="false"/><receiver android:name=".MonthWidget" android:exported="true" android:label="Tarefas · Mês"><intent-filter><action android:name="android.appwidget.action.APPWIDGET_UPDATE"/></intent-filter><meta-data android:name="android.appwidget.provider" android:resource="@xml/widget_month_info"/></receiver><service android:name=".QuickTileService" android:exported="true" android:label="@string/tile_label" android:icon="@drawable/ic_tile" android:permission="android.permission.BIND_QUICK_SETTINGS_TILE"><intent-filter><action android:name="android.service.quicksettings.action.QS_TILE"/></intent-filter></service><activity android:name=".WidgetClickActivity" android:theme="@android:style/Theme.NoDisplay" android:excludeFromRecents="true" android:exported="false"/><receiver android:name=".AgoraNotif" android:exported="false"><intent-filter><action android:name="android.intent.action.BOOT_COMPLETED"/><action android:name="android.intent.action.MY_PACKAGE_REPLACED"/></intent-filter></receiver></application>#' $M
+sed -i 's#</application>#<receiver android:name=".TarefasWidget" android:exported="true" android:label="Tarefas · Agenda"><intent-filter><action android:name="android.appwidget.action.APPWIDGET_UPDATE"/></intent-filter><meta-data android:name="android.appwidget.provider" android:resource="@xml/widget_info"/></receiver><service android:name=".WidgetService" android:permission="android.permission.BIND_REMOTEVIEWS" android:exported="false"/><service android:name=".DayService" android:permission="android.permission.BIND_REMOTEVIEWS" android:exported="false"/><receiver android:name=".MonthWidget" android:exported="true" android:label="Tarefas · Mês"><intent-filter><action android:name="android.appwidget.action.APPWIDGET_UPDATE"/></intent-filter><meta-data android:name="android.appwidget.provider" android:resource="@xml/widget_month_info"/></receiver><service android:name=".QuickTileService" android:exported="true" android:label="@string/tile_label" android:icon="@drawable/ic_tile" android:permission="android.permission.BIND_QUICK_SETTINGS_TILE"><intent-filter><action android:name="android.service.quicksettings.action.QS_TILE"/></intent-filter></service><activity android:name=".WidgetClickActivity" android:theme="@android:style/Theme.NoDisplay" android:excludeFromRecents="true" android:exported="false"/><receiver android:name=".AgoraWidget" android:exported="true" android:label="Tarefas · Agora"><intent-filter><action android:name="android.appwidget.action.APPWIDGET_UPDATE"/></intent-filter><meta-data android:name="android.appwidget.provider" android:resource="@xml/widget_agora_info"/></receiver><service android:name=".AgoraWidget$Service" android:permission="android.permission.BIND_REMOTEVIEWS" android:exported="false"/><receiver android:name=".AgoraNotif" android:exported="false"><intent-filter><action android:name="android.intent.action.BOOT_COMPLETED"/><action android:name="android.intent.action.MY_PACKAGE_REPLACED"/></intent-filter></receiver></application>#' $M
 # atalho do ícone (pressionar e segurar o ícone do app)
 perl -0pi -e 's#</intent-filter>#</intent-filter><meta-data android:name="android.app.shortcuts" android:resource="\@xml/shortcuts"/>#' $M
 grep -q "TarefasWidget" $M
@@ -1874,4 +2129,5 @@ grep -q "READ_CALENDAR" $M
 grep -q "MonthWidget" $M
 grep -q "QuickTileService" $M
 grep -q "AgoraNotif" $M
+grep -q "AgoraWidget" $M
 echo "Widget, atalho e botão Feito criados"
