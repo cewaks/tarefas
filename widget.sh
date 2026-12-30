@@ -217,6 +217,16 @@ public class WidgetBridgePlugin extends Plugin {
     call.resolve();
   }
 
+  // Liga ou desliga o aviso "agora" na barra de notificações. Sem "on", só responde como está.
+  @PluginMethod
+  public void agora(PluginCall call) {
+    Boolean on = call.getBoolean("on");
+    if (on != null) AgoraNotif.setOn(getContext(), on);
+    JSObject o = new JSObject();
+    o.put("on", AgoraNotif.isOn(getContext()));
+    call.resolve(o);
+  }
+
   @PluginMethod
   public void minimize(PluginCall call) {
     getActivity().moveTaskToBack(true);
@@ -249,6 +259,7 @@ public class WidgetBridgePlugin extends Plugin {
 
   static void refresh(Context c) {
     try { MonthWidget.refreshAll(c); } catch (Exception e) {}
+    try { AgoraNotif.update(c); } catch (Exception e) {}
     AppWidgetManager m = AppWidgetManager.getInstance(c);
     int[] ids = m.getAppWidgetIds(new ComponentName(c, TarefasWidget.class));
     if (ids.length == 0) return;
@@ -258,6 +269,189 @@ public class WidgetBridgePlugin extends Plugin {
     c.sendBroadcast(i);
   }
 }
+EOF
+
+cat > $J/AgoraNotif.java <<'EOF'
+package com.tarefas.casa;
+
+import android.app.AlarmManager;
+import android.app.Notification;
+import android.app.NotificationChannel;
+import android.app.NotificationManager;
+import android.app.PendingIntent;
+import android.content.BroadcastReceiver;
+import android.content.Context;
+import android.content.Intent;
+import android.content.SharedPreferences;
+import android.net.Uri;
+import android.os.Build;
+import java.util.ArrayList;
+import java.util.Calendar;
+import java.util.HashSet;
+import java.util.List;
+import java.util.Set;
+
+// Aviso silencioso na barra de notificações com a tarefa ou o evento da vez: Feito, Pular ou arrastar para descartar.
+public class AgoraNotif extends BroadcastReceiver {
+  static final String CHANNEL = "agora", ON = "agora_on", SKIP = "agora_skip", QUIET = "agora_quiet";
+  static final String A_DONE = "com.tarefas.casa.AGORA_DONE", A_SKIP = "com.tarefas.casa.AGORA_SKIP", A_SWIPE = "com.tarefas.casa.AGORA_SWIPE", A_TICK = "com.tarefas.casa.AGORA_TICK";
+  static final int NID = 777001;
+  static final long MIN = 60000L, HOUR = 60 * MIN;
+
+  static SharedPreferences prefs(Context c) { return c.getSharedPreferences(WidgetBridgePlugin.PREFS, 0); }
+  static boolean isOn(Context c) { return prefs(c).getBoolean(ON, false); }
+  static NotificationManager nm(Context c) { return (NotificationManager) c.getSystemService(Context.NOTIFICATION_SERVICE); }
+
+  static void setOn(Context c, boolean on) {
+    prefs(c).edit().putBoolean(ON, on).remove(QUIET).remove(SKIP).apply();
+    update(c);
+  }
+
+  static Calendar midnight(long now) {
+    Calendar k = Calendar.getInstance();
+    k.setTimeInMillis(now);
+    k.set(Calendar.HOUR_OF_DAY, 0); k.set(Calendar.MINUTE, 0); k.set(Calendar.SECOND, 0); k.set(Calendar.MILLISECOND, 0);
+    return k;
+  }
+
+  // Início em ms, ou -1 quando não tem hora marcada
+  static long startOf(WidgetService.Row r, long now) {
+    if (r.kind == WidgetService.EVENT) return r.sort == 0 ? -1 : r.begin;
+    if (r.sort < 2) return -1;
+    Calendar k = midnight(now);
+    k.set(Calendar.HOUR_OF_DAY, (r.sort - 2) / 60); k.set(Calendar.MINUTE, (r.sort - 2) % 60);
+    return k.getTimeInMillis();
+  }
+
+  static String keyOf(WidgetService.Row r) { return r.kind == WidgetService.TASK ? r.id : "ev" + r.evId + "@" + r.begin; }
+
+  static boolean isLater(WidgetService.Row r, int hour) { return "n".equals(r.part) ? hour < 18 : "t".equals(r.part) && hour < 12; }
+
+  // Em ordem: o que está na hora, o que começa em até 1 hora, tarefas sem hora (as do período de agora antes), o que vem mais tarde.
+  // Com quiet (a pessoa descartou há pouco), só volta o que está na hora.
+  static List<WidgetService.Row> queue(List<WidgetService.Row> rows, long now, Set<String> skip, boolean quiet) {
+    List<WidgetService.Row> out = new ArrayList<>();
+    int hour = (int) ((now - midnight(now).getTimeInMillis()) / HOUR);
+    for (int pass = 0; pass < (quiet ? 1 : 5); pass++) {
+      for (WidgetService.Row r : rows) {
+        if (r.kind != WidgetService.TASK && r.kind != WidgetService.EVENT) continue;
+        if (skip.contains(keyOf(r)) || out.contains(r)) continue;
+        boolean task = r.kind == WidgetService.TASK;
+        long at = startOf(r, now);
+        if (at < 0 && !task) continue;                       // eventos do dia todo não entram
+        if (!task && (r.end <= now || at < now - 10 * MIN)) continue; // evento que já começou há mais de 10 min
+        int rank = at < 0 ? (isLater(r, hour) ? 3 : 2) : at <= now + 10 * MIN ? 0 : at <= now + HOUR ? 1 : 4;
+        if (rank == pass) out.add(r);
+      }
+    }
+    return out;
+  }
+
+  static Set<String> skips(Context c, String today) {
+    Set<String> s = new HashSet<>();
+    String[] p = prefs(c).getString(SKIP, "").split("\n");
+    if (p.length > 0 && p[0].equals(today)) for (int i = 1; i < p.length; i++) s.add(p[i]);
+    return s;
+  }
+
+  static void skip(Context c, String key) {
+    if (key == null || key.isEmpty()) return;
+    String today = WidgetService.ymd(Calendar.getInstance());
+    Set<String> s = skips(c, today);
+    s.add(key);
+    StringBuilder b = new StringBuilder(today);
+    for (String k : s) b.append("\n").append(k);
+    prefs(c).edit().putString(SKIP, b.toString()).apply();
+  }
+
+  static void update(Context c) {
+    if (!isOn(c)) { nm(c).cancel(NID); schedule(c, 0); return; }
+    long now = System.currentTimeMillis(), quiet = prefs(c).getLong(QUIET, 0);
+    List<WidgetService.Row> rows = WidgetService.collect(c, midnight(now), 1, true).get(0);
+    List<WidgetService.Row> q = queue(rows, now, skips(c, WidgetService.ymd(Calendar.getInstance())), quiet > now);
+    if (q.isEmpty()) nm(c).cancel(NID); else show(c, q, now);
+    schedule(c, nextTick(rows, now, quiet));
+  }
+
+  // Quando olhar de novo: na próxima mudança de hora de algo, no fim da pausa, ou em 1 hora
+  static long nextTick(List<WidgetService.Row> rows, long now, long quiet) {
+    long t = now + HOUR;
+    if (quiet > now) t = Math.min(t, quiet);
+    for (WidgetService.Row r : rows) {
+      long at = startOf(r, now);
+      if (at < 0) continue;
+      for (long x : new long[]{at - HOUR, at - 10 * MIN, at + 10 * MIN}) if (x > now) t = Math.min(t, x);
+    }
+    return Math.max(t, now + MIN);
+  }
+
+  static void schedule(Context c, long at) {
+    AlarmManager am = (AlarmManager) c.getSystemService(Context.ALARM_SERVICE);
+    PendingIntent pi = act(c, A_TICK, "");
+    if (at == 0) am.cancel(pi);
+    else if (Build.VERSION.SDK_INT < 23) am.set(AlarmManager.RTC_WAKEUP, at + 1000, pi);
+    else am.setAndAllowWhileIdle(AlarmManager.RTC_WAKEUP, at + 1000, pi);
+  }
+
+  static PendingIntent act(Context c, String action, String key) {
+    Intent i = new Intent(c, AgoraNotif.class).setAction(action).putExtra("key", key);
+    if (!key.isEmpty()) i.setData(Uri.fromParts("agora", key, null));
+    return PendingIntent.getBroadcast(c, 21, i, PendingIntent.FLAG_UPDATE_CURRENT | PendingIntent.FLAG_IMMUTABLE);
+  }
+
+  static String when(WidgetService.Row r, long now) {
+    long at = startOf(r, now);
+    if (at >= 0) return r.kind == WidgetService.EVENT ? r.sub : "Às " + r.sub;
+    String part = "m".equals(r.part) ? "De manhã" : "t".equals(r.part) ? "À tarde" : "n".equals(r.part) ? "À noite" : "Hoje";
+    return r.sub.isEmpty() ? part : r.sub.startsWith("Atrasada") ? r.sub : part + " · " + r.sub;
+  }
+
+  static void show(Context c, List<WidgetService.Row> q, long now) {
+    WidgetService.Row r = q.get(0);
+    boolean task = r.kind == WidgetService.TASK;
+    String key = keyOf(r), next = q.size() > 1 ? "Depois: " + q.get(1).title : null;
+    if (Build.VERSION.SDK_INT >= 26) {
+      NotificationChannel ch = new NotificationChannel(CHANNEL, "Agora", NotificationManager.IMPORTANCE_LOW);
+      ch.setDescription("A próxima tarefa ou evento, sem som");
+      ch.setShowBadge(false);
+      nm(c).createNotificationChannel(ch);
+    }
+    Intent open = new Intent(c, WidgetClickActivity.class).setData(Uri.fromParts("agora", key, null));
+    if (task) open.putExtra("task_id", r.id);
+    else { open.putExtra("ev_id", r.evId); open.putExtra("begin", r.begin); open.putExtra("end", r.end); }
+    Notification.Builder b = Build.VERSION.SDK_INT >= 26 ? new Notification.Builder(c, CHANNEL) : new Notification.Builder(c);
+    String line = when(r, now);
+    b.setSmallIcon(R.drawable.ic_agora).setContentTitle(r.title).setContentText(line)
+        .setStyle(new Notification.BigTextStyle().bigText(next == null ? line : line + "\n" + next))
+        .setOnlyAlertOnce(true).setShowWhen(false).setAutoCancel(false)
+        .setCategory(Notification.CATEGORY_REMINDER).setVisibility(Notification.VISIBILITY_PRIVATE)
+        .setContentIntent(PendingIntent.getActivity(c, 22, open, PendingIntent.FLAG_UPDATE_CURRENT | PendingIntent.FLAG_IMMUTABLE))
+        .setDeleteIntent(act(c, A_SWIPE, key));
+    if (task) b.addAction(new Notification.Action.Builder(0, "Feito", act(c, A_DONE, key)).build());
+    b.addAction(new Notification.Action.Builder(0, task ? "Pular hoje" : "Já vi", act(c, A_SKIP, key)).build());
+    nm(c).notify(NID, b.build());
+  }
+
+  @Override
+  public void onReceive(Context c, Intent i) {
+    String a = i.getAction(), key = i.getStringExtra("key");
+    if (A_DONE.equals(a) || A_SKIP.equals(a)) prefs(c).edit().remove(QUIET).apply(); // tocou num botão: mostra logo o próximo
+    if (A_DONE.equals(a)) { WidgetBridgePlugin.markDone(c, key); return; } // markDone já chama update
+    if (A_SKIP.equals(a)) skip(c, key);
+    if (A_SWIPE.equals(a)) { // descartou: este não volta hoje, e os outros esperam 1 hora, a não ser que chegue a hora de um
+      skip(c, key);
+      prefs(c).edit().putLong(QUIET, System.currentTimeMillis() + HOUR).apply();
+    }
+    update(c);
+  }
+}
+EOF
+
+cat > $R/drawable/ic_agora.xml <<'EOF'
+<?xml version="1.0" encoding="utf-8"?>
+<vector xmlns:android="http://schemas.android.com/apk/res/android" android:width="24dp" android:height="24dp" android:viewportWidth="24" android:viewportHeight="24">
+    <path android:fillColor="#FFFFFFFF" android:pathData="M9,16.2L4.8,12l-1.4,1.4L9,19 21,7l-1.4,-1.4z" />
+</vector>
 EOF
 
 cat > $J/WidgetClickActivity.java <<'EOF'
@@ -408,7 +602,7 @@ public class WidgetService extends RemoteViewsService {
   static class Row {
     int kind, color, sort;
     boolean first, today;
-    String day = "", title = "", sub = "", id = "";
+    String day = "", title = "", sub = "", id = "", part = "";
     long evId = -1, begin, end;
   }
 
@@ -452,7 +646,7 @@ public class WidgetService extends RemoteViewsService {
           int idx = due.compareTo(today) < 0 ? todayIdx : keys.indexOf(due);
           if (idx < 0) continue;
           Row r = new Row();
-          r.kind = TASK; r.id = t.optString("id"); r.title = t.optString("t");
+          r.kind = TASK; r.id = t.optString("id"); r.title = t.optString("t"); r.part = t.optString("p");
           String tm = t.optString("tm");
           String s = t.optString("s");
           r.sub = tm + (s.isEmpty() ? "" : (tm.isEmpty() ? "" : " · ") + s);
@@ -1671,7 +1865,7 @@ M=android/app/src/main/AndroidManifest.xml
 # ler a agenda do celular (todos os calendários sincronizados)
 sed -i 's#<application#<uses-permission android:name="android.permission.READ_CALENDAR"/><application#' $M
 # widget, serviço e atividade de clique
-sed -i 's#</application>#<receiver android:name=".TarefasWidget" android:exported="true" android:label="Tarefas · Agenda"><intent-filter><action android:name="android.appwidget.action.APPWIDGET_UPDATE"/></intent-filter><meta-data android:name="android.appwidget.provider" android:resource="@xml/widget_info"/></receiver><service android:name=".WidgetService" android:permission="android.permission.BIND_REMOTEVIEWS" android:exported="false"/><service android:name=".DayService" android:permission="android.permission.BIND_REMOTEVIEWS" android:exported="false"/><receiver android:name=".MonthWidget" android:exported="true" android:label="Tarefas · Mês"><intent-filter><action android:name="android.appwidget.action.APPWIDGET_UPDATE"/></intent-filter><meta-data android:name="android.appwidget.provider" android:resource="@xml/widget_month_info"/></receiver><service android:name=".QuickTileService" android:exported="true" android:label="@string/tile_label" android:icon="@drawable/ic_tile" android:permission="android.permission.BIND_QUICK_SETTINGS_TILE"><intent-filter><action android:name="android.service.quicksettings.action.QS_TILE"/></intent-filter></service><activity android:name=".WidgetClickActivity" android:theme="@android:style/Theme.NoDisplay" android:excludeFromRecents="true" android:exported="false"/></application>#' $M
+sed -i 's#</application>#<receiver android:name=".TarefasWidget" android:exported="true" android:label="Tarefas · Agenda"><intent-filter><action android:name="android.appwidget.action.APPWIDGET_UPDATE"/></intent-filter><meta-data android:name="android.appwidget.provider" android:resource="@xml/widget_info"/></receiver><service android:name=".WidgetService" android:permission="android.permission.BIND_REMOTEVIEWS" android:exported="false"/><service android:name=".DayService" android:permission="android.permission.BIND_REMOTEVIEWS" android:exported="false"/><receiver android:name=".MonthWidget" android:exported="true" android:label="Tarefas · Mês"><intent-filter><action android:name="android.appwidget.action.APPWIDGET_UPDATE"/></intent-filter><meta-data android:name="android.appwidget.provider" android:resource="@xml/widget_month_info"/></receiver><service android:name=".QuickTileService" android:exported="true" android:label="@string/tile_label" android:icon="@drawable/ic_tile" android:permission="android.permission.BIND_QUICK_SETTINGS_TILE"><intent-filter><action android:name="android.service.quicksettings.action.QS_TILE"/></intent-filter></service><activity android:name=".WidgetClickActivity" android:theme="@android:style/Theme.NoDisplay" android:excludeFromRecents="true" android:exported="false"/><receiver android:name=".AgoraNotif" android:exported="false"><intent-filter><action android:name="android.intent.action.BOOT_COMPLETED"/><action android:name="android.intent.action.MY_PACKAGE_REPLACED"/></intent-filter></receiver></application>#' $M
 # atalho do ícone (pressionar e segurar o ícone do app)
 perl -0pi -e 's#</intent-filter>#</intent-filter><meta-data android:name="android.app.shortcuts" android:resource="\@xml/shortcuts"/>#' $M
 grep -q "TarefasWidget" $M
@@ -1679,4 +1873,5 @@ grep -q "android.app.shortcuts" $M
 grep -q "READ_CALENDAR" $M
 grep -q "MonthWidget" $M
 grep -q "QuickTileService" $M
+grep -q "AgoraNotif" $M
 echo "Widget, atalho e botão Feito criados"
