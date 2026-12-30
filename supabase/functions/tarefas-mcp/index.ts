@@ -2,6 +2,7 @@
 // Deploy: supabase functions deploy tarefas-mcp --no-verify-jwt
 // URL para o Claude: https://<projeto>.supabase.co/functions/v1/tarefas-mcp?token=<seu token>
 import { createClient } from "https://esm.sh/@supabase/supabase-js@2.39.7";
+import { callNote, NOTE_TOOLS } from "./lembretes.mjs";
 
 const sb = createClient(
   Deno.env.get("SUPABASE_URL")!,
@@ -285,6 +286,9 @@ async function callTool(ctx: Ctx, name: string, a: any): Promise<string> {
     return "Tarefa atualizada:\n" + fmt(ctx, t);
   }
 
+  const nota = await callNote(sb, ctx, uid, name, a);
+  if (nota !== null) return nota;
+
   throw new Error("Ferramenta desconhecida: " + name);
 }
 
@@ -299,13 +303,13 @@ async function handle(ctx: Ctx, msg: any) {
       return ok({
         protocolVersion: msg.params?.protocolVersion || PROTOCOL,
         capabilities: { tools: {} },
-        serverInfo: { name: "tarefas", version: "1.1.0" },
-        instructions: `Tarefas da casa de ${ctx.names.eu} e ${ctx.names.ela}. Você está conectado como ${ctx.names[ctx.slot]}. Datas em AAAA-MM-DD, fuso ${TZ}. Prioridade de 1 (urgente) a 5 (tudo bem se não der); período do dia: manhã, tarde ou noite.`,
+        serverInfo: { name: "tarefas", version: "1.2.0" },
+        instructions: `Tarefas da casa de ${ctx.names.eu} e ${ctx.names.ela}. Você está conectado como ${ctx.names[ctx.slot]}. Datas em AAAA-MM-DD, fuso ${TZ}. Prioridade de 1 (urgente) a 5 (tudo bem se não der); período do dia: manhã, tarde ou noite. Lembretes são textos guardados para consultar, sem data, separados das tarefas: use as ferramentas de lembrete.`,
       });
     case "ping":
       return ok({});
     case "tools/list":
-      return ok({ tools: TOOLS });
+      return ok({ tools: [...TOOLS, ...NOTE_TOOLS] });
     case "tools/call":
       try {
         const text = await callTool(ctx, msg.params?.name, msg.params?.arguments || {});
