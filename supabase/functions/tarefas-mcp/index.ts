@@ -3,6 +3,7 @@
 // URL para o Claude: https://<projeto>.supabase.co/functions/v1/tarefas-mcp?token=<seu token>
 import { createClient } from "https://esm.sh/@supabase/supabase-js@2.39.7";
 import { callNote, NOTE_TOOLS } from "./lembretes.mjs";
+import { callRot, ROT_TOOLS } from "./rotinas.mjs";
 import { callSub, fmtSubs, newSubs, SUB_TOOLS } from "./subtarefas.mjs";
 
 const sb = createClient(
@@ -12,6 +13,8 @@ const sb = createClient(
 );
 
 const TZ = "America/Sao_Paulo";
+// O app marca a rotina na data do celular, que fica em Israel
+const TZ_ROT = "Asia/Jerusalem";
 const PROTOCOL = "2025-06-18";
 const CORS = {
   "Access-Control-Allow-Origin": "*",
@@ -21,7 +24,8 @@ const CORS = {
 
 // ---------- utilidades (mesmo formato do index.html) ----------
 const uid = () => Math.random().toString(36).slice(2, 9);
-const td = () => new Intl.DateTimeFormat("en-CA", { timeZone: TZ }).format(new Date());
+const dayIn = (timeZone: string) => new Intl.DateTimeFormat("en-CA", { timeZone }).format(new Date());
+const td = () => dayIn(TZ);
 const addm = (s: string, n: number) => {
   const d = new Date(s + "T12:00:00Z");
   d.setUTCMonth(d.getUTCMonth() + n);
@@ -291,6 +295,9 @@ async function callTool(ctx: Ctx, name: string, a: any): Promise<string> {
   const sub = await callSub(sb, ctx, lg, name, a);
   if (sub !== null) return sub;
 
+  const rot = await callRot(sb, ctx, dayIn(TZ_ROT), name, a);
+  if (rot !== null) return rot;
+
   const nota = await callNote(sb, ctx, uid, name, a);
   if (nota !== null) return nota;
 
@@ -308,13 +315,13 @@ async function handle(ctx: Ctx, msg: any) {
       return ok({
         protocolVersion: msg.params?.protocolVersion || PROTOCOL,
         capabilities: { tools: {} },
-        serverInfo: { name: "tarefas", version: "1.3.0" },
-        instructions: `Tarefas da casa de ${ctx.names.eu} e ${ctx.names.ela}. Você está conectado como ${ctx.names[ctx.slot]}. Datas em AAAA-MM-DD, fuso ${TZ}. Prioridade de 1 (urgente) a 5 (tudo bem se não der); período do dia: manhã, tarde ou noite. Subtarefas aparecem em listar_tarefas e são indicadas pelo texto. Lembretes são textos guardados para consultar, sem data, separados das tarefas: use as ferramentas de lembrete.`,
+        serverInfo: { name: "tarefas", version: "1.4.0" },
+        instructions: `Tarefas da casa de ${ctx.names.eu} e ${ctx.names.ela}. Você está conectado como ${ctx.names[ctx.slot]}. Datas em AAAA-MM-DD, fuso ${TZ}. Prioridade de 1 (urgente) a 5 (tudo bem se não der); período do dia: manhã, tarde ou noite. Subtarefas aparecem em listar_tarefas e são indicadas pelo texto. Rotinas (o Dia a dia do app) se repetem e ficam separadas das tarefas: use listar_rotinas e marcar_rotinas; o dia delas segue o fuso ${TZ_ROT}. Lembretes são textos guardados para consultar, sem data, separados das tarefas: use as ferramentas de lembrete.`,
       });
     case "ping":
       return ok({});
     case "tools/list":
-      return ok({ tools: [...TOOLS, ...SUB_TOOLS, ...NOTE_TOOLS] });
+      return ok({ tools: [...TOOLS, ...SUB_TOOLS, ...ROT_TOOLS, ...NOTE_TOOLS] });
     case "tools/call":
       try {
         const text = await callTool(ctx, msg.params?.name, msg.params?.arguments || {});
