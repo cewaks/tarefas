@@ -58,8 +58,10 @@ function find(subs, v, pref = () => true) {
   }
   throw new Error(`Subtarefa "${txt}" não encontrada. ` + (subs.length ? "A tarefa tem:" + fmtSubs(subs) : "A tarefa não tem subtarefas."));
 }
-const refs = (v) => {
+// Confere todas antes de mudar alguma, para o erro mostrar a lista como ela está
+const refs = (subs, v) => {
   if (!Array.isArray(v) || !v.length) throw new Error("Informe em subtarefas a lista de textos");
+  v.forEach((x) => find(subs, x));
   return v;
 };
 
@@ -77,7 +79,7 @@ export async function callSub(sb, ctx, lg, name, a) {
   if (name === "marcar_subtarefas") {
     const feita = a.feita ?? true;
     if (typeof feita !== "boolean") throw new Error("feita precisa ser true ou false");
-    for (const v of refs(a.subtarefas)) subs[find(subs, v, (s) => !!s.d !== feita)].d = feita ? 1 : 0;
+    for (const v of refs(subs, a.subtarefas)) subs[find(subs, v, (s) => !!s.d !== feita)].d = feita ? 1 : 0;
     oque = feita ? "subtarefas feitas" : "subtarefas reabertas";
   } else if (name === "editar_subtarefa") {
     if (a.novo_texto === undefined && a.posicao === undefined) throw new Error("Informe novo_texto ou posicao");
@@ -93,7 +95,7 @@ export async function callSub(sb, ctx, lg, name, a) {
     }
     oque = "subtarefas";
   } else {
-    for (const v of refs(a.subtarefas)) subs.splice(find(subs, v), 1);
+    for (const v of refs(subs, a.subtarefas)) subs.splice(find(subs, v), 1);
     oque = "subtarefas excluídas";
   }
 
