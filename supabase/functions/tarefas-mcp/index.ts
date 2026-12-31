@@ -3,6 +3,7 @@
 // URL para o Claude: https://<projeto>.supabase.co/functions/v1/tarefas-mcp?token=<seu token>
 import { createClient } from "https://esm.sh/@supabase/supabase-js@2.39.7";
 import { callNote, NOTE_TOOLS } from "./lembretes.mjs";
+import { callSub, fmtSubs, newSubs, SUB_TOOLS } from "./subtarefas.mjs";
 
 const sb = createClient(
   Deno.env.get("SUPABASE_URL")!,
@@ -135,6 +136,7 @@ const fmt = (ctx: Ctx, t: Task) =>
   ` · ${ctx.names[t.who] || t.who}` +
   (t.priv ? " · privada" : "") +
   (t.subs?.length ? ` · subtarefas ${t.subs.filter((s: Task) => s.d).length}/${t.subs.length}` : "") +
+  fmtSubs(t.subs) +
   (t.nt ? `\n    notas: ${String(t.nt).replace(/\n/g, " / ")}` : "");
 
 // ---------- ferramentas ----------
@@ -173,12 +175,12 @@ const TOOLS = [
   },
   {
     name: "listar_tarefas",
-    description: "Lista tarefas da casa (por padrão as não concluídas). Mostra o id, o período e a prioridade (1 urgente a 5) de cada uma.",
+    description: "Lista tarefas da casa (por padrão as não concluídas). Mostra o id, o período e a prioridade (1 urgente a 5) de cada uma, com as subtarefas: ☑ feita, ☐ não feita.",
     inputSchema: {
       type: "object",
       properties: {
         status: { type: "string", enum: [...ST, "abertas", "todas"], description: "Padrão: abertas" },
-        busca: { type: "string", description: "Texto para procurar no título/notas" },
+        busca: { type: "string", description: "Texto para procurar no título, nas notas e nas subtarefas" },
         responsavel,
         ate: { type: "string", description: "Só com prazo até esta data AAAA-MM-DD" },
       },
@@ -191,7 +193,7 @@ const TOOLS = [
   },
   {
     name: "editar_tarefa",
-    description: "Altera campos de uma tarefa existente. Envie só o que muda.",
+    description: "Altera campos de uma tarefa existente. Envie só o que muda. Para marcar, mudar ou excluir subtarefas existentes, use as ferramentas de subtarefa.",
     inputSchema: {
       type: "object",
       properties: {
@@ -204,7 +206,7 @@ const TOOLS = [
         responsavel,
         status: { type: "string", enum: ST },
         notas: { type: "string", description: "Substitui as notas" },
-        adicionar_subtarefas: { type: "array", items: { type: "string" } },
+        adicionar_subtarefas: { type: "array", items: { type: "string" }, description: "Entram no fim da lista de subtarefas" },
       },
       required: ["id"],
     },
@@ -222,7 +224,7 @@ async function callTool(ctx: Ctx, name: string, a: any): Promise<string> {
       due: st === "ideia" ? "" : checkDate(a.prazo), tm: checkTime(a.hora),
       pd: st === "ideia" ? "" : checkPd(a.periodo),
       pr: a.prioridade !== undefined ? checkPri(a.prioridade) : 0, priv: !!a.privada,
-      nt: a.notas || "", subs: (a.subtarefas || []).map((s: string) => ({ t: s, d: 0 })),
+      nt: a.notas || "", subs: newSubs(a.subtarefas || []),
     });
     if (t.priv && t.who !== ctx.slot) t.priv = false; // o app não permite tarefa privada para o outro
     lg(t, "Criada pelo Claude");
@@ -240,7 +242,7 @@ async function callTool(ctx: Ctx, name: string, a: any): Promise<string> {
       .filter((t) => !t.lt)
       .filter((t) => f === "todas" || (f === "abertas" ? t.st !== "feito" : t.st === f))
       .filter((t) => !who || t.who === who)
-      .filter((t) => !q || `${t.t} ${t.nt}`.toLowerCase().includes(q))
+      .filter((t) => !q || `${t.t} ${t.nt} ${(t.subs || []).map((s: Task) => s.t).join(" ")}`.toLowerCase().includes(q))
       .filter((t) => !ate || (t.due && t.due <= ate))
       .sort((x, y) => (x.due || "9999").localeCompare(y.due || "9999") || (pk(x) - pk(y)));
     if (!ts.length) return "Nenhuma tarefa encontrada.";
@@ -277,7 +279,7 @@ async function callTool(ctx: Ctx, name: string, a: any): Promise<string> {
     if (a.status !== undefined) { if (!ST.includes(a.status)) throw new Error("Status inválido"); t.st = a.status; ch.push("status"); }
     if (a.notas !== undefined) { t.nt = a.notas; ch.push("notas"); }
     if (a.adicionar_subtarefas?.length) {
-      t.subs = [...(t.subs || []), ...a.adicionar_subtarefas.map((s: string) => ({ t: s, d: 0 }))];
+      t.subs = [...(t.subs || []), ...newSubs(a.adicionar_subtarefas)];
       ch.push("subtarefas");
     }
     if (!ch.length) return "Nada para alterar.";
@@ -285,6 +287,9 @@ async function callTool(ctx: Ctx, name: string, a: any): Promise<string> {
     await save(ctx, t);
     return "Tarefa atualizada:\n" + fmt(ctx, t);
   }
+
+  const sub = await callSub(sb, ctx, lg, name, a);
+  if (sub !== null) return sub;
 
   const nota = await callNote(sb, ctx, uid, name, a);
   if (nota !== null) return nota;
@@ -303,13 +308,13 @@ async function handle(ctx: Ctx, msg: any) {
       return ok({
         protocolVersion: msg.params?.protocolVersion || PROTOCOL,
         capabilities: { tools: {} },
-        serverInfo: { name: "tarefas", version: "1.2.0" },
-        instructions: `Tarefas da casa de ${ctx.names.eu} e ${ctx.names.ela}. Você está conectado como ${ctx.names[ctx.slot]}. Datas em AAAA-MM-DD, fuso ${TZ}. Prioridade de 1 (urgente) a 5 (tudo bem se não der); período do dia: manhã, tarde ou noite. Lembretes são textos guardados para consultar, sem data, separados das tarefas: use as ferramentas de lembrete.`,
+        serverInfo: { name: "tarefas", version: "1.3.0" },
+        instructions: `Tarefas da casa de ${ctx.names.eu} e ${ctx.names.ela}. Você está conectado como ${ctx.names[ctx.slot]}. Datas em AAAA-MM-DD, fuso ${TZ}. Prioridade de 1 (urgente) a 5 (tudo bem se não der); período do dia: manhã, tarde ou noite. Subtarefas aparecem em listar_tarefas e são indicadas pelo texto. Lembretes são textos guardados para consultar, sem data, separados das tarefas: use as ferramentas de lembrete.`,
       });
     case "ping":
       return ok({});
     case "tools/list":
-      return ok({ tools: [...TOOLS, ...NOTE_TOOLS] });
+      return ok({ tools: [...TOOLS, ...SUB_TOOLS, ...NOTE_TOOLS] });
     case "tools/call":
       try {
         const text = await callTool(ctx, msg.params?.name, msg.params?.arguments || {});
