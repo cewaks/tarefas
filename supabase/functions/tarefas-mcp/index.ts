@@ -179,6 +179,7 @@ const TOOLS = [
   },
   {
     name: "listar_tarefas",
+    annotations: { readOnlyHint: true }, // só lê: deixa o widget atualizar sozinho
     description: "Lista tarefas da casa (por padrão as não concluídas). Mostra o id, o período e a prioridade (1 urgente a 5) de cada uma, com as subtarefas: ☑ feita, ☐ não feita.",
     inputSchema: {
       type: "object",
