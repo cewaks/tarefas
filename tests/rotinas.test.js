@@ -90,4 +90,26 @@ test('não passa por cima do que foi marcado no celular no mesmo instante', asyn
   assert.deepEqual(dt(0).log, ['2026-12-30']);
 });
 
+test('muda os horários sem mexer no que já foi feito', async () => {
+  db = bank(rot('a', { pd: 'm', tms: ['08:10'], log: [H] }), rot('b', { tms: ['08:00'] }));
+  assert.match(await call('editar_rotina', { id: 'a', horarios: ['09:55'] }), /☑ \[a\] a · manhã · 09:55 · todo dia$/);
+  assert.deepEqual([dt(0).tms, dt(0).pd, dt(0).log], [['09:55'], 'm', [H]]);
+  await call('editar_rotina', { id: 'a', horarios: ['21:00', '18:30', '21:00'] });
+  assert.deepEqual([dt(0).tms, dt(0).pd], [['18:30', '21:00'], 'n']);
+  await call('editar_rotina', { id: 'a', horarios: [], periodo: 'tarde' });
+  assert.deepEqual([dt(0).tms, dt(0).pd], [[], 't']);
+  await call('editar_rotina', { id: 'b', horarios: ['13:00'] });
+  assert.equal(dt(1).pd, '');
+});
+
+test('não muda com horário errado, rotina de outra pessoa nem por cima do celular', async () => {
+  db = bank(rot('a', { tms: ['08:10'] }), rot('p', {}, { priv: true, owner: 'u2' }));
+  for (const horarios of [['9:55'], ['24:00'], '09:55']) await assert.rejects(call('editar_rotina', { id: 'a', horarios }), /HH:MM/);
+  await assert.rejects(call('editar_rotina', { id: 'a' }), /Informe/);
+  await assert.rejects(call('editar_rotina', { id: 'p', horarios: ['09:55'] }), /não encontrada/);
+  db.beforeUpdate = () => { db.items[0].updated_at = 'outra'; };
+  await assert.rejects(call('editar_rotina', { id: 'a', horarios: ['09:55'] }), /mudou no app/);
+  assert.deepEqual(dt(0).tms, ['08:10']);
+});
+
 test('nome de outra ferramenta devolve null', async () => assert.equal(await call('listar_tarefas'), null));

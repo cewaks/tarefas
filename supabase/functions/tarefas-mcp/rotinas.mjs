@@ -31,6 +31,20 @@ export const ROT_TOOLS = [
       required: ["ids"],
     },
   },
+  {
+    name: "editar_rotina",
+    annotations: { readOnlyHint: false, destructiveHint: false },
+    description: "Muda os horários de aviso ou o período de uma rotina. Vale para todos os dias dela, não só para hoje.",
+    inputSchema: {
+      type: "object",
+      properties: {
+        id: { type: "string", description: "id de listar_rotinas" },
+        horarios: { type: "array", items: { type: "string" }, description: "HH:MM. Substitui todos os horários da rotina; [] tira os avisos" },
+        periodo: { type: "string", enum: ["manha", "tarde", "noite", ""], description: 'Período do dia. Sem isso, acompanha o primeiro horário novo. "" tira o período' },
+      },
+      required: ["id"],
+    },
+  },
 ];
 
 const wd = (d) => new Date(d + "T12:00:00Z").getUTCDay();
@@ -44,11 +58,8 @@ export function cai(r, d) {
 const vz = (r) => Math.max(1, +r.n || 1);
 const fez = (r, d) => (r.log || []).includes(d) ? vz(r) : Math.min(vz(r) - 1, +(r.cnt || {})[d] || 0);
 const tms = (r) => r.tms || [];
-const per = (r) => {
-  if (r.pd || !tms(r).length) return r.pd || "";
-  const h = +tms(r)[0].slice(0, 2);
-  return h < 12 ? "m" : h < 18 ? "t" : "n";
-};
+const perH = (h) => h < "12:00" ? "m" : h < "18:00" ? "t" : "n";
+const per = (r) => r.pd || (tms(r).length ? perH(tms(r)[0]) : "");
 const quando = (r) => r.k === "w" ? ((r.d || []).length === 7 ? "todo dia" : [...(r.d || [])].sort().map((i) => DS[i]).join(", ")) : `dia ${r.m} do mês`;
 const linha = (r, d) =>
   (cai(r, d) ? (fez(r, d) >= vz(r) ? "☑ " : "☐ ") : "") + `[${r.id}] ${r.t}` +
@@ -60,6 +71,13 @@ function checkDia(v, hoje) {
   if (!/^\d{4}-\d{2}-\d{2}$/.test(v) || isNaN(Date.parse(v)) || add(v, 0) !== v) throw new Error("Use datas no formato AAAA-MM-DD");
   if (v > hoje || diff(hoje, v) > VOLTA) throw new Error(`O dia vai de ${add(hoje, -VOLTA)} a ${hoje} (hoje)`);
   return v;
+}
+
+// Só grava se ninguém mudou a rotina desde a leitura, para não apagar o que foi feito no celular. Devolve o erro, ou ""
+async function grava(sb, ctx, row, data) {
+  const u = await sb.from("items").update({ data, updated_at: new Date().toISOString() })
+    .eq("household", ctx.hh).eq("id", row.id).eq("kind", "rot").eq("updated_at", row.updated_at).select("id");
+  return u.error?.message || (u.data?.length ? "" : "mudou no app neste instante");
 }
 
 // Responde às ferramentas de rotina; null quando o nome não é de nenhuma delas. hoje: data AAAA-MM-DD
@@ -82,6 +100,26 @@ export async function callRot(sb, ctx, hoje, name, a) {
       (a.todas && fora.length ? "\nOutros dias:" + txt(fora) : "");
   }
 
+  if (name === "editar_rotina") {
+    const x = L.find((l) => l.r.id === a.id);
+    if (!x) throw new Error(`Rotina ${a.id} não encontrada`);
+    if (a.horarios === undefined && a.periodo === undefined) throw new Error("Informe horarios ou periodo");
+    const nova = { ...x.row.data };
+    if (a.horarios !== undefined) {
+      if (!Array.isArray(a.horarios) || a.horarios.some((h) => !/^([01]\d|2[0-3]):[0-5]\d$/.test(h))) throw new Error("Use horários no formato HH:MM, numa lista");
+      nova.tms = [...new Set(a.horarios)].sort();
+      if (nova.pd && nova.tms.length) nova.pd = perH(nova.tms[0]);
+    }
+    if (a.periodo !== undefined) {
+      const k = { manha: "m", "manhã": "m", tarde: "t", noite: "n", "": "" }[a.periodo];
+      if (k === undefined) throw new Error('Período: use "manha", "tarde", "noite" ou "" para tirar');
+      nova.pd = k;
+    }
+    const e = await grava(sb, ctx, x.row, nova);
+    if (e) throw new Error(`Não gravou "${x.r.t}": ${e}. Liste de novo e repita.`);
+    return "Rotina atualizada, para todos os dias dela:\n" + linha({ ...x.r, ...nova }, d);
+  }
+
   const feita = a.feita ?? true;
   if (typeof feita !== "boolean") throw new Error("feita precisa ser true ou false");
   if (!Array.isArray(a.ids) || !a.ids.length) throw new Error("Informe em ids a lista de rotinas");
@@ -100,10 +138,8 @@ export async function callRot(sb, ctx, hoje, name, a) {
       const nova = { ...row.data, log: (row.data.log || []).filter((x) => x !== d) };
       if (c >= n) nova.log = [...nova.log, d].sort().slice(-400);
       if (n > 1) nova.cnt = { ...Object.fromEntries(Object.entries(r.cnt || {}).filter(([k]) => diff(hoje, k) < 7)), [d]: c };
-      // Só grava se ninguém mudou a rotina desde a leitura, para não apagar o que foi marcado no celular
-      const u = await sb.from("items").update({ data: nova, updated_at: new Date().toISOString() })
-        .eq("household", ctx.hh).eq("id", row.id).eq("kind", "rot").eq("updated_at", row.updated_at).select("id");
-      if (u.error || !u.data?.length) { falhas.push(`"${r.t}": ${u.error?.message || "mudou no app neste instante"}`); continue; }
+      const e = await grava(sb, ctx, row, nova);
+      if (e) { falhas.push(`"${r.t}": ${e}`); continue; }
       Object.assign(r, nova);
     }
     out.push("\n" + linha(r, d));

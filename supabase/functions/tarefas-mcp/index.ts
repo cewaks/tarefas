@@ -320,8 +320,8 @@ async function handle(ctx: Ctx, msg: any) {
       return ok({
         protocolVersion: msg.params?.protocolVersion || PROTOCOL,
         capabilities: { tools: {} },
-        serverInfo: { name: "tarefas", version: "1.5.0" },
-        instructions: `Tarefas da casa de ${ctx.names.eu} e ${ctx.names.ela}. Você está conectado como ${ctx.names[ctx.slot]}. Datas em AAAA-MM-DD, fuso ${TZ}. Prioridade de 1 (urgente) a 5 (tudo bem se não der); período do dia: manhã, tarde ou noite. Subtarefas aparecem em listar_tarefas e são indicadas pelo texto. Rotinas (o Dia a dia do app) se repetem e ficam separadas das tarefas: use listar_rotinas e marcar_rotinas; o dia delas segue o fuso ${TZ_ROT}. Lembretes são textos guardados para consultar, sem data, separados das tarefas: use as ferramentas de lembrete.`,
+        serverInfo: { name: "tarefas", version: "1.6.0" },
+        instructions: `Tarefas da casa de ${ctx.names.eu} e ${ctx.names.ela}. Você está conectado como ${ctx.names[ctx.slot]}. Datas em AAAA-MM-DD, fuso ${TZ}. Prioridade de 1 (urgente) a 5 (tudo bem se não der); período do dia: manhã, tarde ou noite. Subtarefas aparecem em listar_tarefas e são indicadas pelo texto. Rotinas (o Dia a dia do app) se repetem e ficam separadas das tarefas: use listar_rotinas, marcar_rotinas e editar_rotina; o dia delas segue o fuso ${TZ_ROT}. Lembretes são textos guardados para consultar, sem data, separados das tarefas: use as ferramentas de lembrete.`,
       });
     case "ping":
       return ok({});
