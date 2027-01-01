@@ -6,7 +6,9 @@ const cj=o=>JSON.stringify(o,(k,v)=>v&&typeof v==='object'&&!Array.isArray(v)?Ob
 const E=s=>document.querySelector(s),now=()=>new Date().toISOString();
 let uid=null,hh=null,mem=null,email='',ready=false,busy=false,again=false,tm=null,subs=null,snap={};
 try{snap=JSON.parse(localStorage.getItem('tf1snap'))||{}}catch(e){}
-const ssnap=()=>{try{localStorage.setItem('tf1snap',JSON.stringify(snap))}catch(e){}};
+// Hora em que cada tarefa foi criada e mudada, das colunas do banco: { id: [created_at, updated_at] }
+window.TS={};try{window.TS=JSON.parse(localStorage.getItem('tf1ts'))||{}}catch(e){}
+const ssnap=()=>{try{localStorage.setItem('tf1snap',JSON.stringify(snap));localStorage.setItem('tf1ts',JSON.stringify(window.TS))}catch(e){}};
 function ov(h){let d=E('#sy');if(!d){d=document.createElement('div');d.id='sy';d.style.cssText='position:fixed;inset:0;z-index:60;background:var(--bg);color:var(--tx);overflow:auto;padding:calc(24px + env(safe-area-inset-top,0px)) 20px 24px';document.body.appendChild(d)}d.innerHTML='<div style="max-width:420px;margin:0 auto">'+h+'</div>'}
 const ovx=()=>{const d=E('#sy');if(d)d.remove()},msg=m=>{const e=E('#sm');if(e)e.textContent=m};
 const tr=m=>/Anonymous sign-ins/i.test(m)?'Preencha o e-mail e a senha.':/Invalid login/i.test(m)?'E-mail ou senha incorretos.':/already registered/i.test(m)?'Este e-mail já tem conta. Toque em Entrar.':/at least 6/i.test(m)?'A senha precisa de 6 caracteres ou mais.':m;
@@ -15,7 +17,7 @@ function onb(m){ov(`<h2>Quase lá</h2><label>Seu nome<input id="sn"></label><but
 async function si(){const em=E('#se').value.trim(),pw=E('#sp').value;if(!em||!pw)return msg('Preencha o e-mail e a senha.');const{error}=await sb.auth.signInWithPassword({email:em,password:pw});if(error)return msg(tr(error.message));boot()}
 async function su(){const em=E('#se').value.trim(),pw=E('#sp').value;if(!em||!pw)return msg('Preencha o e-mail e a senha.');const{data,error}=await sb.auth.signUp({email:em,password:pw});if(error)return msg(tr(error.message));if(!data.session)return msg('Conta criada. Confirme pelo e-mail e depois toque em Entrar (ou desligue "Confirm email" no Supabase).');boot()}
 async function cr(){const n=E('#sn').value.trim();if(!n)return msg('Digite seu nome');const{error}=await sb.rpc('create_household',{nick:n});if(error)return msg(error.message);boot()}
-async function out(){if(ready){await push();const n=pend();if(n&&!confirm((n>1?n+' mudanças ainda não foram enviadas e serão perdidas':'1 mudança ainda não foi enviada e será perdida')+' se você sair agora. Sair mesmo assim?'))return}clearTimeout(rt);fail=false;try{await sb.auth.signOut()}catch(e){}ready=false;if(subs){sb.removeChannel(subs);subs=null}S.tasks=[];S.rot=[];S.notes=[];S.sy=0;S.me='eu';snap={};ssnap();try{localStorage.removeItem('tf1mem')}catch(e){}mark();save();cl();render();login()}
+async function out(){if(ready){await push();const n=pend();if(n&&!confirm((n>1?n+' mudanças ainda não foram enviadas e serão perdidas':'1 mudança ainda não foi enviada e será perdida')+' se você sair agora. Sair mesmo assim?'))return}clearTimeout(rt);fail=false;try{await sb.auth.signOut()}catch(e){}ready=false;if(subs){sb.removeChannel(subs);subs=null}S.tasks=[];S.rot=[];S.notes=[];S.sy=0;S.me='eu';snap={};window.TS={};ssnap();try{localStorage.removeItem('tf1mem')}catch(e){}mark();save();cl();render();login()}
 function cache(){try{return JSON.parse(localStorage.getItem('tf1mem'))}catch(e){return null}}
 async function boot(){const{data:{session}}=await sb.auth.getSession();if(!session){login();return}uid=session.user.id;email=session.user.email;
 const r=await sb.from('members').select('*').eq('user_id',uid).maybeSingle();
@@ -46,7 +48,8 @@ return o}
 // Troca o conteúdo sem trocar o objeto: um formulário aberto continua apontando para o item certo
 function setO(o,v){Object.keys(o).forEach(k=>{if(!(k in v))delete o[k]});Object.assign(o,v)}
 const lst=kind=>kind==='task'?S.tasks:kind==='note'?(S.notes=S.notes||[]):S.rot;
-function ap(row){const k=row.kind+':'+row.id,arr=lst(row.kind),i=arr.findIndex(x=>x.id===row.id),b=snap[k],dirty=i>=0&&cj(arr[i])!==b;
+function ap(row){if(row.kind==='task'){if(row.deleted)delete window.TS[row.id];else window.TS[row.id]=[row.created_at||'',row.updated_at||'']}
+const k=row.kind+':'+row.id,arr=lst(row.kind),i=arr.findIndex(x=>x.id===row.id),b=snap[k],dirty=i>=0&&cj(arr[i])!==b;
 if(row.deleted){if(dirty)return; // excluído em outro lugar, mas mudado aqui: a mudança fica e volta para o banco
 if(i>=0)arr.splice(i,1);delete snap[k];return}
 if(i<0&&b!==undefined)return; // excluído aqui e ainda não enviado

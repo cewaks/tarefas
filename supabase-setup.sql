@@ -21,6 +21,7 @@ create table items(
   deleted boolean not null default false,
   data jsonb not null default '{}',
   updated_at timestamptz not null default now(),
+  created_at timestamptz default now(),
   primary key(household,id));
 
 create function my_household() returns uuid language sql stable security definer set search_path=public as
@@ -71,3 +72,8 @@ alter publication supabase_realtime add table public.items;
 -- Regra de acesso (dez/2026). Se a sua base já existia antes disso, rode só estas duas linhas:
 -- alter policy mem_upd on members using (user_id=auth.uid())
 --   with check (user_id=auth.uid() and household=my_household());
+
+-- Hora de criação (jan/2027). Se a sua base já existia antes disso, rode só estas duas linhas
+-- (em duas etapas, para os itens antigos ficarem sem hora em vez de ganharem a hora de agora):
+-- alter table items add column created_at timestamptz;
+-- alter table items alter column created_at set default now();

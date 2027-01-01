@@ -139,9 +139,12 @@ function cb(id){const t=T(id),s=n=>()=>{kp(t);t.due=ad(td(),n);lg(t,'Cobrou '+t.
 function fd(){const x=td(),L=V().filter(t=>t.st!=='feito'&&t.st!=='ideia'&&t.due&&t.due<=x),dn=S.tasks.reduce((n,t)=>n+t.log.filter(l=>l.m==='Concluída'&&l.d===x).length,0);
 modal(`<h3>🌙 Fechar o dia</h3><p class="mu">✅ ${dn} concluída${dn===1?'':'s'} hoje.</p>${L.length?`<p class="mu">Marque o que passa para amanhã:</p><div class="pl">${L.map(t=>`<label class="ck"><input type="checkbox" value="${t.id}" checked> ${esc(t.t)}</label>`).join('')}</div><button class="b" onclick="fg()">Passar para amanhã</button>`:'<p>Nada pendente para hoje 🎉</p>'}`)}
 function fg(){const c=[...document.querySelectorAll('.pl input')].filter(e=>e.checked).map(e=>e.value);if(c.length)post(c,ad(td(),1));else cl()}
+// Quando foi criada e mudada: hora do banco (TS, do sync.js). Sem ela, o dia que o histórico mostra
+function tmp(t){const z=(window.TS||{})[t.id]||[],l=t.log[0],d=(l&&l.d)||t.up,f=x=>x.split('-').reverse().join('/'),h=x=>{const y=new Date(x);return f(ymd(y))+' às '+String(y.getHours()).padStart(2,'0')+':'+String(y.getMinutes()).padStart(2,'0')};
+return[z[0]?'Criada em '+h(z[0]):d?'Criada em '+f(d)+(l&&/^(Criada|Importada)/.test(l.m)?'':' ou antes'):'',z[1]?'Atualizada em '+h(z[1]):''].filter(Boolean).map(x=>`<div class="mu">${x}</div>`).join('')}
 function edit(id,pre){const t=id?T(id):mk({c:S.me,st:'ideia',...pre});if(!t)return;window._t=t;
 const o=(a,v)=>a.map(([k,l])=>`<option value="${k}"${k==v?' selected':''}>${l}</option>`).join(''),i=(k,l,ty)=>`<label>${l}<input id="f${k}" type="${ty||'text'}" value="${esc(t[k]||'')}"></label>`,w=t.st==='aguardando';
-modal(`<h3>${id?'Editar':'Nova'} tarefa</h3>${i('t','Título')}
+modal(`<h3>${id?'Editar':'Nova'} tarefa</h3>${i('t','Título')}${id?tmp(t):''}
 <div class="r2">${i('due','Dia','date')}${i('tm','Hora (avisa)','time')}</div>
 <label>Momento<select id="fpd">${o([['','Qualquer hora'],...PD],t.pd||'')}</select></label>
 <label>Subtarefas (uma por linha)<textarea id="fsb">${esc(t.subs.map(s=>s.t).join('\n'))}</textarea></label>
@@ -258,7 +261,7 @@ function tg(id){SEL.has(id)?SEL.delete(id):SEL.add(id);nc=Date.now();try{navigat
 function scl(){SEL.clear();render()}
 function sbr(){const n=SEL.size,b=$('#sb');b.style.display=n?'flex':'none';$('.bar').style.display=n?'none':'';if(n)b.innerHTML=`<span>${n} selecionada${n>1?'s':''}</span><button class="b" onclick="rv()">Revisar e excluir</button><button class="b g" onclick="snm([...SEL])">Mover</button><button class="b g" onclick="scl()">Cancelar</button>`}
 function det(t){const r=(l,v)=>v?`<div><span class="mu">${l}</span> ${esc(v)}</div>`:'',fd=x=>x?x.split('-').reverse().join('/'):'';
-return r('Prazo:',t.due?fd(t.due)+(t.tm?' '+t.tm:''):'')+r('Momento:',pdn(t.pd))+r('Esperando:',t.st==='aguardando'?t.wn||'alguém':'')
+return tmp(t)+r('Prazo:',t.due?fd(t.due)+(t.tm?' '+t.tm:''):'')+r('Momento:',pdn(t.pd))+r('Esperando:',t.st==='aguardando'?t.wn||'alguém':'')
 +(t.subs.length?'<div class="mu">Subtarefas</div>'+t.subs.map(q=>`<div>${q.d?'☑':'☐'} ${esc(q.t)}</div>`).join(''):'')
 +(t.nt?`<div class="mu">Anotações</div><div style="white-space:pre-wrap">${esc(t.nt)}</div>`:'')
 +(t.log.length?'<div class="mu">Histórico</div>'+t.log.slice(-4).map(l=>`<div class="mu">${l.d}: ${esc(l.m)}</div>`).join(''):'')}

@@ -5,6 +5,7 @@ import { createClient } from "https://esm.sh/@supabase/supabase-js@2.39.7";
 import { callNote, NOTE_TOOLS } from "./lembretes.mjs";
 import { callRot, ROT_TOOLS } from "./rotinas.mjs";
 import { callSub, fmtSubs, newSubs, SUB_TOOLS } from "./subtarefas.mjs";
+import { fmtTempos } from "./tempos.mjs";
 
 const sb = createClient(
   Deno.env.get("SUPABASE_URL")!,
@@ -106,7 +107,7 @@ function checkTime(t?: string) {
 }
 
 async function visible(ctx: Ctx) {
-  const { data, error } = await sb.from("items").select("id,owner,priv,data")
+  const { data, error } = await sb.from("items").select("id,owner,priv,data,created_at,updated_at")
     .eq("household", ctx.hh).eq("kind", "task").eq("deleted", false);
   if (error) throw new Error(error.message);
   return (data || []).filter((r) => !r.priv || r.owner === ctx.user);
@@ -180,7 +181,7 @@ const TOOLS = [
   {
     name: "listar_tarefas",
     annotations: { readOnlyHint: true }, // só lê: deixa o widget atualizar sozinho
-    description: "Lista tarefas da casa (por padrão as não concluídas). Mostra o id, o período e a prioridade (1 urgente a 5) de cada uma, com as subtarefas: ☑ feita, ☐ não feita.",
+    description: "Lista tarefas da casa (por padrão as não concluídas). Mostra o id, o período e a prioridade (1 urgente a 5) de cada uma, com as subtarefas: ☑ feita, ☐ não feita, e quando foi criada e atualizada (hora de Israel).",
     inputSchema: {
       type: "object",
       properties: {
@@ -243,7 +244,8 @@ async function callTool(ctx: Ctx, name: string, a: any): Promise<string> {
     const q = (a?.busca || "").toLowerCase();
     const ate = checkDate(a?.ate);
     const pk = (t: Task) => prv(t) || 9;
-    const ts = (await visible(ctx)).map((r) => ({ ...r.data, id: r.id } as Task))
+    const rows = await visible(ctx), quando = new Map(rows.map((r) => [r.id, fmtTempos(r, TZ_ROT)]));
+    const ts = rows.map((r) => ({ ...r.data, id: r.id } as Task))
       .filter((t) => !t.lt)
       .filter((t) => f === "todas" || (f === "abertas" ? t.st !== "feito" : t.st === f))
       .filter((t) => !who || t.who === who)
@@ -251,7 +253,7 @@ async function callTool(ctx: Ctx, name: string, a: any): Promise<string> {
       .filter((t) => !ate || (t.due && t.due <= ate))
       .sort((x, y) => (x.due || "9999").localeCompare(y.due || "9999") || (pk(x) - pk(y)));
     if (!ts.length) return "Nenhuma tarefa encontrada.";
-    return `Hoje é ${td()}. ${ts.length} tarefa(s):\n` + ts.slice(0, 100).map((t) => fmt(ctx, t)).join("\n");
+    return `Hoje é ${td()}. ${ts.length} tarefa(s):\n` + ts.slice(0, 100).map((t) => fmt(ctx, t) + quando.get(t.id)).join("\n");
   }
 
   if (name === "concluir_tarefa") {
@@ -316,7 +318,7 @@ async function handle(ctx: Ctx, msg: any) {
       return ok({
         protocolVersion: msg.params?.protocolVersion || PROTOCOL,
         capabilities: { tools: {} },
-        serverInfo: { name: "tarefas", version: "1.4.0" },
+        serverInfo: { name: "tarefas", version: "1.5.0" },
         instructions: `Tarefas da casa de ${ctx.names.eu} e ${ctx.names.ela}. Você está conectado como ${ctx.names[ctx.slot]}. Datas em AAAA-MM-DD, fuso ${TZ}. Prioridade de 1 (urgente) a 5 (tudo bem se não der); período do dia: manhã, tarde ou noite. Subtarefas aparecem em listar_tarefas e são indicadas pelo texto. Rotinas (o Dia a dia do app) se repetem e ficam separadas das tarefas: use listar_rotinas e marcar_rotinas; o dia delas segue o fuso ${TZ_ROT}. Lembretes são textos guardados para consultar, sem data, separados das tarefas: use as ferramentas de lembrete.`,
       });
     case "ping":

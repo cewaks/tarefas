@@ -41,7 +41,7 @@ async function device(db, { confirm = () => true } = {}) {
     supabase: { createClient: () => ({ from, channel: () => ch, removeChannel() {}, auth: { getSession: async () => ({ data: { session: { user: { id: 'u', email: '' } } } }), signOut: async () => {} } }) },
     addEventListener() {}, render() {}, save() {}, cl() {}, modal() {}, esc: x => x, toast: m => dev.toasts.push(m), confirm: m => { dev.confirms++; return confirm(m); },
     setTimeout: (f, ms) => { const t = setTimeout(f, ms); t.unref(); return t; }, clearTimeout, console };
-  w.window = w; vm.runInContext(code, vm.createContext(w)); await tick();
+  dev.ts = () => w.TS; w.window = w; vm.runInContext(code, vm.createContext(w)); await tick();
   return Object.assign(dev, { S: w.S, sync: () => w.SYNC.sync(), out: () => w.SYNC.out(), badge: () => els['#syb'] && els['#syb'].textContent });
 }
 async function pair(data, kind = 'task') { const db = bank(); db.put(data.id, data, kind); return { db, A: await device(db), B: await device(db) }; }
@@ -109,4 +109,16 @@ test('formulário aberto continua ligado ao item depois de uma atualização', a
 test('mais de 1000 itens são todos lidos', async () => {
   const db = bank(); for (let i = 0; i < 1005; i++) db.put('x' + i, task({ id: 'x' + i }));
   const A = await device(db); await tick(); assert.equal(A.S.tasks.length, 1005);
+});
+
+test('guarda a hora de criação e de mudança que vem do banco, fora dos dados da tarefa', async () => {
+  const db = bank(); db.put('t1', task()); db.rows.get('t1').created_at = 'c1';
+  const d = await device(db);
+  assert.deepEqual(copy(d.ts().t1), ['c1', db.rows.get('t1').updated_at]);
+  assert.equal(d.S.tasks[0].created_at, undefined);
+  d.S.tasks[0].nt = 'x'; await d.sync();
+  assert.deepEqual(copy(d.ts().t1), ['c1', db.rows.get('t1').updated_at]);
+  assert.equal(db.rows.get('t1').data.nt, 'x');
+  db.rows.get('t1').deleted = true; await d.sync();
+  assert.equal(d.ts().t1, undefined);
 });
