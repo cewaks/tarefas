@@ -920,11 +920,22 @@ public class WidgetService extends RemoteViewsService {
 
     if (hasPerm(c)) {
       Map<Long, Boolean> calOn = new HashMap<>();
+      // Os calendários "Holidays in Israel" do Google (xx.jewish#holiday) trazem também datas cristãs e muçulmanas.
+      // Quem já tem o "Feriados judaicos" (xx.judaism#holiday) no celular não precisa deles: ficam de fora.
+      List<Long> israel = new ArrayList<>();
+      boolean judaism = false;
       Cursor cc = null;
       try {
         cc = c.getContentResolver().query(CalendarContract.Calendars.CONTENT_URI,
-            new String[]{CalendarContract.Calendars._ID, CalendarContract.Calendars.VISIBLE, CalendarContract.Calendars.SYNC_EVENTS}, null, null, null);
-        while (cc != null && cc.moveToNext()) calOn.put(cc.getLong(0), cc.getInt(1) == 1 || cc.getInt(2) == 1);
+            new String[]{CalendarContract.Calendars._ID, CalendarContract.Calendars.VISIBLE, CalendarContract.Calendars.SYNC_EVENTS, CalendarContract.Calendars.OWNER_ACCOUNT}, null, null, null);
+        while (cc != null && cc.moveToNext()) {
+          boolean on = cc.getInt(1) == 1 || cc.getInt(2) == 1;
+          calOn.put(cc.getLong(0), on);
+          String owner = cc.getString(3) == null ? "" : cc.getString(3);
+          if (owner.contains(".jewish#holiday@")) israel.add(cc.getLong(0));
+          if (on && owner.contains(".judaism#holiday@")) judaism = true;
+        }
+        if (judaism) for (Long id : israel) calOn.put(id, false);
       } catch (Exception e) {} finally { if (cc != null) cc.close(); }
 
       Cursor cur = null;
