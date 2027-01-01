@@ -9,6 +9,7 @@ const dia = { type: "string", description: `Data AAAA-MM-DD, até ${VOLTA} dias 
 export const ROT_TOOLS = [
   {
     name: "listar_rotinas",
+    annotations: { readOnlyHint: true }, // só lê: deixa o widget atualizar sozinho
     description: 'Lista as rotinas do dia (o "Dia a dia" do app: remédio, hábitos, o que se repete), com ☑ feita ou ☐ não feita, período e horários. Rotinas são separadas das tarefas e não aparecem em listar_tarefas.',
     inputSchema: {
       type: "object",
@@ -17,6 +18,7 @@ export const ROT_TOOLS = [
   },
   {
     name: "marcar_rotinas",
+    annotations: { readOnlyHint: false, destructiveHint: false }, // grava, mas não apaga nada
     description: "Marca uma ou mais rotinas como feitas no dia, ou desmarca com feita=false. A rotina volta sozinha no próximo dia dela.",
     inputSchema: {
       type: "object",

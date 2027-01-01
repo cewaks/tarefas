@@ -160,6 +160,7 @@ const periodo = {
 const TOOLS = [
   {
     name: "adicionar_tarefa",
+    annotations: { readOnlyHint: false, destructiveHint: false }, // grava, mas não apaga nada
     description: "Cria uma tarefa no app Tarefas da casa. Aparece na hora no celular dos dois (exceto se privada).",
     inputSchema: {
       type: "object",
@@ -194,6 +195,7 @@ const TOOLS = [
   },
   {
     name: "concluir_tarefa",
+    annotations: { readOnlyHint: false, destructiveHint: false },
     description: "Marca uma tarefa como feita (use o id de listar_tarefas). Tarefas periódicas ganham a próxima ocorrência.",
     inputSchema: { type: "object", properties: { id: { type: "string" } }, required: ["id"] },
   },
